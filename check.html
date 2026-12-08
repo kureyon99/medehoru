@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#efe4cf">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./check.css">
+  <title>見やすさチェック｜めでほる</title>
+</head>
+<body class="student visibility-check">
+  <main id="check-intro" class="panel check-panel" data-gaze-ignore>
+    <h1>見やすさチェック</h1>
+    <p>画面の9か所に丸が1つずつ出ます。丸を見つめるか、丸の中をタップしてください。選ぶのが難しいときは、先生が「とばす」を押してください。</p>
+    <div class="check-actions">
+      <button type="button" id="check-start" class="panel action">はじめる</button>
+      <button type="button" id="check-last" class="panel action" hidden>前回の結果</button>
+      <a href="./teacher.html" class="panel action check-link">先生の設定へ</a>
+    </div>
+  </main>
+  <section id="check-run" aria-label="見やすさチェックの測定" hidden>
+    <button type="button" id="check-target" aria-label="まる"></button>
+    <div class="check-controls" data-gaze-ignore>
+      <p id="check-count" aria-live="polite"></p>
+      <button type="button" id="check-skip" class="panel">とばす</button>
+    </div>
+  </section>
+  <section id="check-result" class="panel check-panel" aria-labelledby="check-result-title" data-gaze-ignore hidden>
+    <h1 id="check-result-title">見やすさチェックの結果</h1>
+    <p id="check-saved" role="status"></p>
+    <table id="check-grid" aria-label="場所別の結果"><tbody></tbody></table>
+    <div class="check-actions">
+      <button type="button" id="check-again" class="panel action">もういちど</button>
+      <a href="./teacher.html" class="panel action check-link">先生の設定へ</a>
+    </div>
+  </section>
+  <script type="module" src="./js/check.js"></script>
+</body>
+</html>

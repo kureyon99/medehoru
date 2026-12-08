@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#efe4cf">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./style.css">
+  <title>先生の設定｜めでほる</title>
+</head>
+<body class="teacher">
+  <header class="teacher-head">
+    <h1>先生の設定</h1>
+    <a id="teacher-home" href="./index.html" class="panel">ホームへ</a>
+  </header>
+  <main class="teacher-main">
+    <section class="panel teacher-section">
+      <h2>視線入力と遊び</h2>
+      <p id="current-mode" class="teacher-mode" role="status"></p>
+      <form id="settings-form" data-gaze-ignore>
+        <div class="setting-fields">
+          <div class="field"><label for="dwellMs">見つめる時間</label><input id="dwellMs" name="dwellMs" aria-describedby="dwellMs-help" type="range" min="800" max="3000" step="100"><output for="dwellMs"></output><small id="dwellMs-help" class="field-help">輪がいっぱいになるまでの秒数です。</small></div>
+          <div class="field"><label for="cooldownMs">次の決定まで</label><input id="cooldownMs" name="cooldownMs" aria-describedby="cooldownMs-help" type="range" min="400" max="3000" step="100"><output for="cooldownMs"></output><small id="cooldownMs-help" class="field-help">決めたあと、次を選べるまで待つ秒数です。</small></div>
+          <div class="field"><label for="size">的の大きさ</label><select id="size" name="size" aria-describedby="size-help"><option value="large">大</option><option value="medium">中</option><option value="small">小</option></select><small id="size-help" class="field-help">カードや鉱石などの大きさを変えます。</small></div>
+          <div class="field"><label for="smoothing">なめらかさ</label><input id="smoothing" name="smoothing" aria-describedby="smoothing-help" type="range" min="0" max="90" step="5"><output for="smoothing"></output><small id="smoothing-help" class="field-help">上げると視線の小さなぶれを抑えます。</small></div>
+          <div class="field"><label for="input">入力のしかた</label><select id="input" name="input" aria-describedby="input-help"><option value="auto">自動</option><option value="dwell">見つめ</option><option value="tap">タップ</option></select><small id="input-help" class="field-help">自動はポインターの動きで見つめとタップを切り替えます。</small></div>
+          <div class="field"><input id="marker" name="marker" aria-describedby="marker-help" type="checkbox"><label for="marker">見ている印を表示</label><small id="marker-help" class="field-help">視線の位置を白い丸で表示します。</small></div>
+          <div class="field"><label for="restMinutes">ひとやすみまで</label><input id="restMinutes" name="restMinutes" aria-describedby="restMinutes-help" type="range" min="1" max="30" step="1"><output for="restMinutes"></output><small id="restMinutes-help" class="field-help">遊びの区切りで休憩を出すまでの目安です。</small></div>
+          <div class="field"><label for="volume">効果音の大きさ</label><input id="volume" name="volume" aria-describedby="volume-help" type="range" min="0" max="100" step="5"><output for="volume"></output><small id="volume-help" class="field-help">決めたときなどの効果音の大きさです。</small></div>
+          <div class="field"><label for="carSpeed">車の速さ</label><select id="carSpeed" name="carSpeed" aria-describedby="carSpeed-help"><option value="slow">ゆっくり</option><option value="normal">ふつう</option></select><small id="carSpeed-help" class="field-help">「おいかける」で車が動く速さです。</small></div>
+          <div class="field"><label for="cardCount">1画面のカード</label><select id="cardCount" name="cardCount" aria-describedby="cardCount-help"><option>2</option><option>4</option><option>6</option></select><small id="cardCount-help" class="field-help">なかまを選んだあとに一度に出す枚数です。</small></div>
+          <div class="field"><label for="talkStart">つたえるの最初の画面</label><select id="talkStart" name="talkStart" aria-describedby="talkStart-help"><option value="groups">なかま</option><option value="quick">はい・いいえ</option></select><small id="talkStart-help" class="field-help">つたえるを開いたときに出す画面です。</small></div>
+        </div>
+        <div class="field visibility-setting"><input id="useVisibility" name="useVisibility" aria-describedby="useVisibility-help" type="checkbox"><label for="useVisibility">「さがす」に見やすさチェックを反映する</label><small id="useVisibility-help" class="field-help">とばした場所や時間がかかった場所の出題を減らします。</small></div>
+        <button class="save" type="submit">設定を保存</button>
+      </form>
+      <p class="settings-message" id="settings-message" role="status"></p>
+      <a id="teacher-check" href="./check.html" class="panel teacher-check-link">見やすさチェック</a>
+    </section>
+    <section class="panel teacher-section" data-gaze-ignore>
+      <h2>つたえるカード</h2>
+      <div class="field"><label for="edit-group">なかま</label><select id="edit-group"></select></div>
+      <p>上の帯の「はい・いいえ」には、いつでも2枚が出ます。</p>
+      <ul class="editor-list" id="editor-list"></ul>
+      <h3>カードを追加</h3>
+      <form id="card-form" class="card-form">
+        <div class="field"><label for="card-text">ことば</label><input id="card-text" name="text" maxlength="16" aria-describedby="card-remaining" required><small id="card-remaining" class="field-help">あと 16 文字</small></div>
+        <div class="field"><label for="card-reading">読み方（ひらがな）</label><input id="card-reading" name="reading" maxlength="60" required></div>
+        <div class="field"><label for="card-icon">アイコン</label><div class="icon-field"><select id="card-icon" name="icon"></select><span id="icon-preview"></span></div></div>
+        <div class="field photo-field"><label for="card-photo">写真を選ぶ（この端末に保存）</label><input id="card-photo" type="file" accept="image/*"><img id="photo-preview" alt="選んだ写真" width="56" height="56" hidden></div>
+        <div><button class="save" type="submit">いまのなかまに追加</button></div>
+      </form>
+      <p class="settings-message" id="cards-message" role="status"></p>
+    </section>
+    <section class="panel teacher-section teacher-records">
+      <h2>選んだ記録</h2>
+      <button id="clear-records" type="button" data-gaze-ignore hidden>記録をけす</button>
+      <p id="records-message" role="status"></p>
+      <div id="search-summary" hidden>
+        <h3>さがす・鉱石が出た場所</h3>
+        <table class="search-regions" aria-label="鉱石が出た場所ごとの回数と平均時間"><tbody></tbody></table>
+      </div>
+      <div id="no-records">まだ記録がありません。</div>
+      <div class="record-scroll">
+        <table id="records" class="record-table" hidden>
+          <thead><tr><th scope="col">日付</th><th scope="col">選んだもの</th><th scope="col">秒</th><th scope="col">場所（9分割）</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="./js/teacher.js"></script>
+</body>
+</html>

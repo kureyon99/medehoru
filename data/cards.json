@@ -1,0 +1,179 @@
+{
+ "groups": [
+  {
+   "id": "henji",
+   "label": "へんじ",
+   "icon": "henji",
+   "cards": [
+    {
+     "id": "yes",
+     "text": "はい",
+     "reading": "はい",
+     "icon": "yes",
+     "voice": "audio/card_yes.m4a"
+    },
+    {
+     "id": "no",
+     "text": "いいえ",
+     "reading": "いいえ",
+     "icon": "no",
+     "voice": "audio/card_no.m4a"
+    },
+    {
+     "id": "dunno",
+     "text": "わからない",
+     "reading": "わからない",
+     "icon": "dunno",
+     "voice": "audio/card_dunno.m4a"
+    },
+    {
+     "id": "again",
+     "text": "もういちど",
+     "reading": "もういちど",
+     "icon": "again",
+     "voice": "audio/card_again.m4a"
+    }
+   ]
+  },
+  {
+   "id": "kimochi",
+   "label": "きもち",
+   "icon": "kimochi",
+   "cards": [
+    {
+     "id": "happy",
+     "text": "うれしい",
+     "reading": "うれしい",
+     "icon": "happy",
+     "voice": "audio/card_happy.m4a"
+    },
+    {
+     "id": "fun",
+     "text": "たのしい",
+     "reading": "たのしい",
+     "icon": "fun",
+     "voice": "audio/card_fun.m4a"
+    },
+    {
+     "id": "dislike",
+     "text": "いや",
+     "reading": "いや",
+     "icon": "dislike",
+     "voice": "audio/card_dislike.m4a"
+    },
+    {
+     "id": "tired",
+     "text": "つかれた",
+     "reading": "つかれた",
+     "icon": "tired",
+     "voice": "audio/card_tired.m4a"
+    }
+   ]
+  },
+  {
+   "id": "karada",
+   "label": "からだ",
+   "icon": "karada",
+   "cards": [
+    {
+     "id": "hurt",
+     "text": "いたい",
+     "reading": "いたい",
+     "icon": "hurt",
+     "voice": "audio/card_hurt.m4a"
+    },
+    {
+     "id": "toilet",
+     "text": "トイレ",
+     "reading": "トイレ",
+     "icon": "toilet",
+     "voice": "audio/card_toilet.m4a"
+    },
+    {
+     "id": "drink",
+     "text": "のみたい",
+     "reading": "のみたい",
+     "icon": "drink",
+     "voice": "audio/card_drink.m4a"
+    },
+    {
+     "id": "rest",
+     "text": "やすみたい",
+     "reading": "やすみたい",
+     "icon": "rest",
+     "voice": "audio/card_rest.m4a"
+    }
+   ]
+  },
+  {
+   "id": "shitai",
+   "label": "したい",
+   "icon": "shitai",
+   "cards": [
+    {
+     "id": "play",
+     "text": "あそびたい",
+     "reading": "あそびたい",
+     "icon": "pick",
+     "voice": "audio/card_play.m4a"
+    },
+    {
+     "id": "game",
+     "text": "ゲームしたい",
+     "reading": "ゲームしたい",
+     "icon": "game",
+     "voice": "audio/card_game.m4a"
+    },
+    {
+     "id": "car",
+     "text": "くるまが みたい",
+     "reading": "くるまが みたい",
+     "icon": "car",
+     "voice": "audio/card_car.m4a"
+    },
+    {
+     "id": "finish",
+     "text": "おわりたい",
+     "reading": "おわりたい",
+     "icon": "exit",
+     "voice": "audio/card_finish.m4a"
+    }
+   ]
+  },
+  {
+   "id": "hito",
+   "label": "ひと",
+   "icon": "hito",
+   "cards": [
+    {
+     "id": "callteacher",
+     "text": "せんせい きて",
+     "reading": "せんせい きて",
+     "icon": "callteacher",
+     "voice": "audio/card_callteacher.m4a"
+    },
+    {
+     "id": "thanks",
+     "text": "ありがとう",
+     "reading": "ありがとう",
+     "icon": "thanks",
+     "voice": "audio/card_thanks.m4a"
+    },
+    {
+     "id": "morning",
+     "text": "おはよう",
+     "reading": "おはよう",
+     "icon": "morning",
+     "voice": "audio/card_morning.m4a"
+    },
+    {
+     "id": "bye",
+     "text": "さようなら",
+     "reading": "さようなら",
+     "icon": "bye",
+     "voice": "audio/card_bye.m4a"
+    }
+   ]
+  }
+ ]
+}

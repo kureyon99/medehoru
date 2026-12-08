@@ -1,0 +1,94 @@
+{
+ "g_dig": {
+  "text": "ひかる ブロックを じっと みよう",
+  "voice": "audio/g_dig.m4a"
+ },
+ "g_crack": {
+  "text": "いいね。その ちょうし",
+  "voice": "audio/g_crack.m4a"
+ },
+ "g_gem": {
+  "text": "ほうせきが でたよ",
+  "voice": "audio/g_gem.m4a"
+ },
+ "g_clear": {
+  "text": "ぜんぶ ほれたね。すごい",
+  "voice": "audio/g_clear.m4a"
+ },
+ "g_rest": {
+  "text": "ひとやすみ しよう。めを とじて みよう",
+  "voice": "audio/g_rest.m4a"
+ },
+ "home_play": {
+  "text": "あそぶ",
+  "voice": "audio/home_play.m4a"
+ },
+ "home_talk": {
+  "text": "つたえる",
+  "voice": "audio/home_talk.m4a"
+ },
+ "talk_pick": {
+  "text": "なにを つたえる？",
+  "voice": "audio/talk_pick.m4a"
+ },
+ "g_search": {
+  "text": "こうせきを さがそう",
+  "voice": "audio/g_search.m4a"
+ },
+ "g_search_clear": {
+  "text": "こうせきを ６こ みつけたよ",
+  "voice": "audio/g_search_clear.m4a"
+ },
+ "g_chase": {
+  "text": "くるまを めで おいかけよう",
+  "voice": "audio/g_chase.m4a"
+ },
+ "g_chase_clear": {
+  "text": "ほうせきを ３こ もらったよ",
+  "voice": "audio/g_chase_clear.m4a"
+ },
+ "g_build": {
+  "text": "くるまを つくろう。いろを えらぼう",
+  "voice": "audio/g_build.m4a"
+ },
+ "g_paint": {
+  "text": "いろを えらぼう",
+  "voice": "audio/g_paint.m4a"
+ },
+ "g_tires": {
+  "text": "タイヤを えらぼう",
+  "voice": "audio/g_tires.m4a"
+ },
+ "g_trim": {
+  "text": "かざりを えらぼう",
+  "voice": "audio/g_trim.m4a"
+ },
+ "g_save_car": {
+  "text": "この くるまで いい？",
+  "voice": "audio/g_save_car.m4a"
+ },
+ "g_build_clear": {
+  "text": "じぶんの くるまが できたよ",
+  "voice": "audio/g_build_clear.m4a"
+ },
+ "g_travel": {
+  "text": "どこに いく？",
+  "voice": "audio/g_travel.m4a"
+ },
+ "g_arrive_mountain": {
+  "text": "やまに ついたよ",
+  "voice": "audio/g_arrive_mountain.m4a"
+ },
+ "g_arrive_sea": {
+  "text": "うみに ついたよ",
+  "voice": "audio/g_arrive_sea.m4a"
+ },
+ "g_arrive_town": {
+  "text": "まちに ついたよ",
+  "voice": "audio/g_arrive_town.m4a"
+ },
+ "g_arrive_school": {
+  "text": "がっこうに ついたよ",
+  "voice": "audio/g_arrive_school.m4a"
+ }
+}

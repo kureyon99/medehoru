@@ -1,0 +1,249 @@
+.game { overflow: hidden; }
+#world, #game-effects { position: fixed; inset: 0; pointer-events: none; }
+#world > canvas, .world-drawing { width: 100%; height: 100%; display: block; }
+.game-top { position: fixed; z-index: 6; inset: clamp(12px, 2.8vh, 26px) var(--pad) auto; display: flex; justify-content: space-between; align-items: flex-start; gap: 18px; pointer-events: none; }
+.game-hud { display: grid; justify-items: start; gap: 12px; }
+.game-round { display: flex; align-items: stretch; gap: 12px; }
+.stage-name, .gem-counter { display: flex; align-items: center; height: clamp(44px, 8.3vh, 76px); border-radius: 13px; }
+.stage-name { padding: 0 .62em; font-size: clamp(22px, 3.1vw, 40px); }
+.gem-counter { padding: 0 clamp(4px, 1vw, 13px); gap: clamp(2px, .65vw, 8px); }
+.gem-counter .icon { width: clamp(22px, 4.1vw, 53px); height: auto; }
+.gem-counter .gem-empty { filter: grayscale(1) sepia(.15); opacity: .47; }
+.gem-counter .gem-hidden { visibility: hidden; }
+.gem-total { padding: 3px 9px; border-width: 2px; border-radius: 8px; box-shadow: 0 3px 0 var(--shadow); font-size: clamp(12px, 1.55vw, 18px); }
+.exit-target { min-width: clamp(100px, 18vw, 240px); min-height: clamp(72px, 16.5vh, 162px); pointer-events: auto; }
+.game-instruction {
+  position: fixed;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .55em;
+  left: 50%;
+  bottom: clamp(13px, 3.7vh, 36px);
+  transform: translateX(-50%);
+  max-width: calc(100% - 2 * var(--pad));
+  width: max-content;
+  padding: .28em .72em;
+  font-size: clamp(19px, min(4.6vh, 4.2vw), 49px);
+  text-align: center;
+  line-height: 1.3;
+}
+.game-instruction .icon { width: 1.5em; height: 1.5em; }
+:is(#ore-target, #car-target) {
+  position: fixed;
+  z-index: 3;
+  padding: 0;
+  border: 0;
+  border-radius: 20%;
+  background: transparent;
+}
+:is(#ore-target, #car-target):focus-visible { outline: 4px dashed #60431f; outline-offset: 6px; }
+#game-overlay {
+  position: fixed;
+  z-index: 5;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: max(78px, 12vh) var(--pad) 22px;
+  background: #efe4cfdd;
+}
+.game-result {
+  width: min(100%, 790px);
+  max-height: 100%;
+  padding: clamp(12px, 3.8vh, 37px);
+  display: grid;
+  justify-items: center;
+  gap: clamp(9px, 2.2vh, 22px);
+  text-align: center;
+}
+.game-result h2 { font-size: clamp(32px, 7.2vh, 73px); line-height: 1.1; }
+.game-result p { font-size: clamp(16px, 3.25vh, 32px); }
+.game-result > .icon { width: clamp(44px, 12vh, 120px); height: auto; }
+.game-result-actions { width: 100%; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: var(--gap); }
+.game-result-actions .action { min-height: clamp(70px, 24.5vh, 207px); background: #f8e8c4; white-space: nowrap; }
+.game-result-actions .action + .action { background: #e7efdc; }
+#game-effects { z-index: 8; }
+.flying-gem { position: fixed; width: var(--gem-width); height: var(--gem-width); }
+.flying-gem .icon { width: 100%; height: 100%; }
+.shard { position: fixed; width: var(--shard-width); height: var(--shard-width); }
+.shard svg { width: 100%; height: 100%; }
+.world-drawing { overflow: visible; }
+.svg-cloud { animation: cloud-drift 32s ease-in-out infinite alternate; }
+@keyframes cloud-drift { from { transform: translateX(-7px); } to { transform: translateX(39px); } }
+@media (prefers-reduced-motion: reduce) {
+  .svg-cloud { animation: none; }
+}
+
+#stage-menu {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: var(--gap);
+  padding: clamp(15px, 4vh, 42px) var(--pad) clamp(19px, 4vh, 43px);
+  max-width: 1320px;
+  margin-inline: auto;
+}
+#stage-heading {
+  text-align: center;
+  font-size: clamp(30px, 6vh, 58px);
+  line-height: 1.25;
+}
+.game-choices {
+  min-height: 0;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: var(--gap);
+}
+.game-choice {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(5px, 2.4vh, 22px);
+  min-width: 0;
+  padding: 8px;
+  text-align: center;
+  background: #ebefd9;
+  font-size: clamp(18px, min(4.65vh, 4vw), 47px);
+  line-height: 1.15;
+}
+.game-choice:nth-child(4n+2) { background: #f7e7cb; }
+.game-choice:nth-child(4n+3) { background: #e4eee6; }
+.game-choice:nth-child(4n+4) { background: #f2e2d4; }
+.game-choice::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  width: 66%;
+  height: 50%;
+  top: 17%;
+  opacity: .46;
+  background: radial-gradient(circle, #927658 1px, transparent 1.6px) 0 0 / 13px 13px;
+  mask-image: radial-gradient(ellipse, #000, transparent 72%);
+}
+.game-choice > .icon {
+  width: min(74%, 245px);
+  height: auto;
+  max-height: 58%;
+  filter: drop-shadow(0 5px 0 #5a492826);
+}
+.stage-pager {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gap);
+}
+.stage-pager .action {
+  min-height: clamp(58px, 14vh, 124px);
+  background: #f9ecce;
+}
+#stage-next { grid-column: 2; }
+.game-choices-overlay#game-overlay {
+  inset: auto 0 0;
+  padding: 0;
+  background: none;
+}
+.choice-screen {
+  width: min(100%, 1320px);
+  height: min(70vh, 680px);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: clamp(9px, 2vh, 18px);
+  padding: 0 var(--pad) clamp(20px, 4vh, 36px);
+}
+.choice-heading {
+  display: grid;
+  justify-items: center;
+  align-items: center;
+  gap: 0;
+  text-align: center;
+}
+.choice-heading h2 {
+  background: var(--cream);
+  border: 3px solid var(--edge);
+  box-shadow: 0 4px 0 var(--shadow);
+  border-radius: 12px;
+  font-size: clamp(23px, 4.8vh, 48px);
+  padding: .14em .64em .21em;
+}
+.choice-heading .car-drawing {
+  width: min(38vw, 32vh);
+  height: 23vh;
+  filter: drop-shadow(0 3px 0 #fff0cd);
+}
+.game-choice > .car-drawing {
+  width: min(96%, 310px);
+  max-height: 64%;
+  filter: none;
+}
+#destinations { height: min(47vh, 440px); }
+#destinations .game-choice > .icon { width: min(74%, 175px); }
+#svg-car .car-drawing { width: 170px; height: 134px; }
+#svg-car .headlights { transition: fill .23s ease; }
+.lights-on .headlights { fill: #ffe09c; }
+.travel-scene#game-overlay {
+  background: none;
+  pointer-events: none;
+}
+.game-arrival#game-overlay {
+  inset: auto 0 0;
+  background: none;
+  padding: 0 var(--pad) clamp(15px, 3.5vh, 28px);
+}
+.game-arrival .game-result {
+  width: min(100%, 920px);
+  padding: clamp(10px, 1.5vh, 16px);
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px;
+}
+.game-arrival .game-result h2 { font-size: clamp(25px, 5vh, 49px); }
+.game-arrival .game-result > .icon { width: min(10vh, 68px); }
+.game-arrival .game-result-actions { grid-column: 1 / -1; }
+.game-arrival .game-result-actions .action { min-height: clamp(52px, 11vh, 95px); }
+body[data-stage="2"] .game-top { top: 12px; }
+body[data-stage="2"] .game-hud { gap: 5px; }
+body[data-stage="2"] :is(.stage-name, .gem-counter) { height: clamp(32px, 6vh, 49px); }
+body[data-stage="2"] .stage-name { font-size: clamp(16px, 2.35vw, 28px); }
+body[data-stage="2"] .gem-counter .icon { width: clamp(13px, 2.55vw, 28px); }
+body[data-stage="2"] .exit-target {
+  min-height: clamp(41px, 8vh, 66px);
+  min-width: 0;
+  font-size: clamp(16px, 2.2vw, 27px);
+  white-space: nowrap;
+}
+body[data-stage="2"] .game-instruction {
+  top: 12px;
+  bottom: auto;
+  min-height: clamp(32px, 6vh, 49px);
+  font-size: clamp(15px, 2.3vw, 29px);
+}
+
+@media (max-width: 600px) and (orientation: portrait) {
+  .game-choices { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .game-choice > .icon { max-height: min(53%, 14vh); }
+  .choice-screen { height: 72vh; }
+  #destinations { height: 54vh; }
+  .game-result-actions .action { flex-direction: column; }
+}
+@media (max-width: 600px) and (orientation: portrait) {
+  #stage-heading { font-size: clamp(22px, 7.5vw, 34px); white-space: nowrap; }
+}
+
+.gem-total { font-size: 20px; }
+.game-choice { min-height: 0; font-size: clamp(20px, min(4.65vh, 4vw), 47px); }
+.game-result p { font-size: clamp(20px, 3.25vh, 32px); }
+.game-result-actions .action { min-width: 0; white-space: normal; text-wrap: balance; }
+.game-instruction { font-size: clamp(20px, min(4.6vh, 4.2vw), 49px); }
+body[data-stage="2"] .stage-name,
+body[data-stage="2"] .exit-target,
+body[data-stage="2"] .game-instruction { font-size: clamp(20px, 2.3vw, 29px); }
+#car-builder .game-choices { grid-auto-rows: minmax(0, 1fr); }
+#car-builder .game-choice > .icon { height: min(58%, 245px); }
+#car-builder .game-choices[data-confirm="true"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+@media (max-width: 600px) and (orientation: portrait) {
+  body[data-stage="2"] .game-instruction { top: 104px; }
+}
