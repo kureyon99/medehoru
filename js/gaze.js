@@ -76,6 +76,9 @@ export function createGaze({ settings = getSettings(), magnet = true, onSelect, 
   let release;
   let frame = 0;
   let waitForMoveFrom;
+  let lastPointerType = '';
+  const SAME_SPOT_TAP_MS = 3000;
+  document.addEventListener('pointerdown', (event) => { lastPointerType = event.pointerType; }, { capture: true, passive: true });
   let ignoredPress = false;
   let hasRegisteredTargets = false;
 
@@ -273,7 +276,10 @@ export function createGaze({ settings = getSettings(), magnet = true, onSelect, 
     event.preventDefault();
     if (event.detail !== 0 && nearEdge(point)) return;
     // 見つめて決めた位置に OS の滞留タップが届いても、次の操作にしない。
-    if (event.detail !== 0 && waitForMoveFrom?.source === 'dwell'
+    // 見つめて決めた直後（3秒以内）に同じ場所へ来たタップは、連鎖とみなして受けない。
+    // ただし指のタッチ（先生）はいつでも受ける。3秒たてば、同じ場所でも受ける（2026-12-09 指で押せなくなる不具合を直した）
+    if (event.detail !== 0 && waitForMoveFrom?.source === 'dwell' && lastPointerType !== 'touch'
+      && Date.now() - (waitForMoveFrom.time ?? 0) < SAME_SPOT_TAP_MS
       && Math.hypot(point.x - waitForMoveFrom.x, point.y - waitForMoveFrom.y) < MOVE_PX) return;
     if (Date.now() >= blockedUntil && waitForMoveFrom?.source === 'dwell') readyAt = performance.now();
     activate(target, point, 'tap');
@@ -380,7 +386,7 @@ export function createGaze({ settings = getSettings(), magnet = true, onSelect, 
     },
     // 次の画面で、見続けていた位置に操作ボタンが重なったときの誤決定を防ぐ。
     waitForDwellMove() {
-      if (hasRegisteredTargets && smooth) waitForMoveFrom ??= { ...smooth };
+      if (hasRegisteredTargets && smooth) waitForMoveFrom ??= { ...smooth, time: Date.now(), source: 'dwell' };
       release = undefined;
       resetTracking();
     },
