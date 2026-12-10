@@ -90,13 +90,13 @@ function prepareSpeech() {
   try {
     const voice = japaneseVoice();
     speechSynthesis.resume();
-    if (voice) {
-      const silence = new SpeechSynthesisUtterance('あ');
-      silence.lang = 'ja-JP';
-      silence.voice = voice;
-      silence.volume = 0;
-      speechSynthesis.speak(silence);
-    }
+    // iPad は、最初の読み上げを「画面にふれた瞬間」に始めないと、あとで読ませてくれない。
+    // 声の一覧がまだ空でも、日本語を指定して無音で1回読んでおく（2026-12-10 よむ が無音だったため）
+    const silence = new SpeechSynthesisUtterance('あ');
+    silence.lang = 'ja-JP';
+    if (voice) silence.voice = voice;
+    silence.volume = 0;
+    speechSynthesis.speak(silence);
     speechPrepared = true;
   } catch {
     // 次の操作で再度準備する。
@@ -178,22 +178,19 @@ export function stopVoice() {
 }
 
 function japaneseVoice() {
-  return speechSynthesis.getVoices().find((voice) => voice.localService && /^ja\b/i.test(voice.lang));
+  const voices = speechSynthesis.getVoices().filter((voice) => /^ja\b/i.test(voice.lang));
+  return voices.find((voice) => voice.localService) || voices[0];
 }
 
 function speakJapanese(words, token, waitForVoices = true) {
   if (voiceToken !== token || !words || !speechPrepared) return;
   try {
     const voice = japaneseVoice();
-    if (!voice) {
-      if (waitForVoices && !speechSynthesis.getVoices().length) {
-        speechSynthesis.addEventListener('voiceschanged', () => speakJapanese(words, token, false), { once: true });
-      }
-      return;
-    }
+    // 日本語の声が一覧に見つからなくても、ja-JP を指定して読む（端末がふつうの日本語の声を選ぶ）
+    void waitForVoices;
     const utterance = new SpeechSynthesisUtterance(words);
     utterance.lang = 'ja-JP';
-    utterance.voice = voice;
+    if (voice) utterance.voice = voice;
     utterance.rate = 0.88;
     utterance.volume = 0.75;
     utterance.onend = utterance.onerror = () => {

@@ -45,6 +45,7 @@ function showRanges() {
 }
 for (const [key, value] of Object.entries(settings)) {
   const input = form.elements.namedItem(key);
+  if (!input) continue; // 画面に欄のない設定（もう使わない設定など）はとばす
   if (input.type === 'checkbox') input.checked = value;
   else input.value = value;
 }
@@ -55,6 +56,7 @@ form.addEventListener('submit', (event) => {
   event.preventDefault();
   const values = new FormData(form);
   const updated = Object.fromEntries(Object.keys(settings).map((name) => {
+    if (!form.elements.namedItem(name)) return [name, settings[name]]; // 欄のない設定は、今の値のまま
     if (typeof settings[name] === 'boolean') return [name, values.has(name)];
     const value = values.get(name);
     return [name, typeof settings[name] === 'number' ? Number(value) : value];

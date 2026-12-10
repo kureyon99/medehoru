@@ -10,9 +10,12 @@ document.body.dataset.size = settings.size;
 const gaze = createGaze({ settings });
 const header = document.querySelector('#talk-nav');
 const body = document.querySelector('#talk-body');
+const reply = document.querySelector('#talk-reply');
 const ready = getCardGroups().catch(() => null);
 let groups;
-let screen = { kind: settings.talkStart };
+// 案C（先生が選んだ 2026-12-10）：左に「はい」「いいえ」をいつも出し、右になかま（＋もじ）
+let screen = { kind: 'groups' };
+const REPLY = ['yes', 'no'];
 
 function assign(parent, id, label, symbol, action, className, selected = false) {
   const button = addButton(gaze, parent, {
@@ -42,35 +45,25 @@ function note(text, className = '') {
 
 function renderCards(current) {
   const group = groups.find(({ id }) => id === current.group);
-  const quick = current.kind === 'quick';
-  const replies = groups.find(({ id }) => id === 'henji')?.cards ?? [];
-  const cards = quick
-    ? ['yes', 'no'].map((id) => replies.find((card) => card.id === id)).filter(Boolean)
-    : group.cards.filter((card) => !card.hidden);
+  // 「はい」「いいえ」は左にいつもあるので、へんじの中には出さない
+  const cards = group.cards.filter((card) => !card.hidden && !(group.id === 'henji' && REPLY.includes(card.id)));
   const total = Math.max(1, Math.ceil(cards.length / settings.cardCount));
   const page = current.page ?? 0;
-  if (!quick) body.append(note(group.label, 'talk-title'));
+  body.append(note(group.label, 'talk-title'));
   if (!cards.length) {
     body.append(note('いまは カードが ありません', 'panel empty-state'));
     return;
   }
   const grid = document.createElement('div');
   grid.className = 'talk-grid card-grid';
-  grid.dataset.columns = quick || settings.cardCount === 2 ? 2 : settings.cardCount === 4 ? 2 : 3;
-  grid.dataset.rows = quick || settings.cardCount === 2 ? 1 : 2;
+  grid.dataset.columns = settings.cardCount === 6 ? 3 : 2;
+  grid.dataset.rows = settings.cardCount === 2 ? 1 : 2;
   const visible = cards.slice(page * settings.cardCount, (page + 1) * settings.cardCount);
   for (const card of visible) {
-    const select = quick ? () => {
-      for (const tile of grid.children) tile.setAttribute('aria-pressed', String(tile.id === 'card-' + card.id));
-      speak(card);
-    } : () => choose(card);
-    const button = assign(grid, 'card-' + card.id, card.text, null, select, 'talk-tile');
-    if (quick) button.setAttribute('aria-pressed', 'false');
-    else {
-      const label = button.firstElementChild;
-      label.className = 'card-label';
-      label.style.setProperty('--label-columns', Math.max(1, Math.ceil(Array.from(card.text).length / 3)));
-    }
+    const button = assign(grid, 'card-' + card.id, card.text, null, () => choose(card), 'talk-tile');
+    const label = button.firstElementChild;
+    label.className = 'card-label';
+    label.style.setProperty('--label-columns', Math.max(1, Math.ceil(Array.from(card.text).length / 3)));
     setCardArt(button, card);
   }
   if (visible.length === 1) grid.classList.add('one-card');
@@ -89,20 +82,40 @@ function renderCards(current) {
   }
 }
 
+// 左の「はい」「いいえ」：選ぶと読み上げて、選んだほうに太いふちをつける（画面は変えない）
+let answered = null;
+function renderReply() {
+  reply.replaceChildren();
+  const replies = groups.find(({ id }) => id === 'henji')?.cards ?? [];
+  for (const id of REPLY) {
+    const card = replies.find((item) => item.id === id);
+    if (!card) continue;
+    const button = assign(reply, 'card-' + card.id, card.text, null, () => {
+      answered = card.id;
+      for (const tile of reply.children) tile.setAttribute('aria-pressed', String(tile.id === 'card-' + answered));
+      stopVoice();
+      speak(card);
+    }, 'talk-tile reply-tile reply-' + id);
+    button.setAttribute('aria-pressed', String(answered === card.id));
+    setCardArt(button, card);
+  }
+}
+
 function render() {
   gaze.clearTargets();
   gaze.waitForDwellMove();
   header.replaceChildren();
   body.replaceChildren();
   body.dataset.screen = screen.kind;
-  assign(header, 'talk-quick', 'はい・いいえ', 'pair', () => show({ kind: 'quick' }), 'nav-tile', screen.kind === 'quick');
-  assign(header, 'talk-groups', 'なかま', 'grid', () => show({ kind: 'groups' }), 'nav-tile', screen.kind === 'groups');
-  assign(header, 'talk-moji', 'もじ', 'moji', () => { location.href = './moji.html'; }, 'nav-tile');
-  assign(header, 'talk-home', 'ホーム', 'home', goHome, 'nav-tile');
   if (!groups) {
     body.append(note('カードを よめませんでした', 'panel empty-state'));
+    assign(header, 'talk-home', 'ホーム', 'home', goHome, 'nav-tile');
     return;
   }
+  renderReply();
+  if (screen.kind === 'cards') assign(header, 'talk-groups', 'なかまに もどる', 'back', () => show({ kind: 'groups' }), 'nav-tile');
+  assign(header, 'talk-home', 'ホーム', 'home', goHome, 'nav-tile');
+  header.dataset.count = header.childElementCount;
   if (screen.kind === 'selected') {
     const { card, back } = screen;
     const result = document.createElement('section');
@@ -117,16 +130,17 @@ function render() {
     assign(actions, 'say-again', 'もういちど', 'again', () => speak(card), 'action');
     assign(actions, 'talk-back', 'もどる', 'back', () => show(back), 'action');
     body.append(result, actions);
-  } else if (screen.kind === 'groups') {
+  } else if (screen.kind === 'cards') {
+    renderCards(screen);
+  } else {
     const grid = document.createElement('div');
     grid.className = 'talk-grid group-grid';
     for (const group of groups) {
       assign(grid, 'group-' + group.id, group.label, group.icon,
         () => show({ kind: 'cards', group: group.id, page: 0 }), 'talk-tile group-tile');
     }
+    assign(grid, 'talk-moji', 'もじ', 'moji', () => { location.href = './moji.html'; }, 'talk-tile group-tile moji-tile');
     body.append(grid);
-  } else {
-    renderCards(screen);
   }
 }
 

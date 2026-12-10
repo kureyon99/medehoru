@@ -4,14 +4,16 @@ import { createGaze } from './gaze.js';
 import { createGemCollection, gemColors, gemDrawing, gemKinds, rollGem } from './gems.js';
 import { icon } from './icons.js';
 import { buildingDrawing, islandBuildings } from './island-buildings.js';
-import { getSettings, writeSaved } from './settings.js';
+import { strata } from './mine-layout.js';
+import { createMineSvg } from './mine-svg.js';
+import { getSettings, recordSelection, writeSaved } from './settings.js';
 import { playEffect, preloadVoices, speak, stopVoice } from './sound.js';
 import { addButton, goHome, tile } from './ui.js';
 import { searchLocations } from './visibility.js';
 import { createSvgWorld } from './world-svg.js';
 
 const stages = [
-  { label: 'ほる', symbol: 'pick', start: 'g_dig', clear: 'g_clear', goal: 3 },
+  { label: 'ほる', symbol: 'pick', start: 'g_dig', clear: 'g_mine_clear', goal: 5 },
   { label: 'さがす', symbol: 'search', start: 'g_search', clear: 'g_search_clear', goal: 6 },
   { label: 'おいかける', symbol: 'car', start: 'g_chase', clear: 'g_chase_clear', goal: 3 },
   { label: 'えらぶ', symbol: 'garage', start: 'g_shape', clear: 'g_build_clear' },
@@ -34,6 +36,8 @@ const stageName = document.querySelector('.stage-name');
 const counter = document.querySelector('#gem-counter');
 const gemTotal = document.querySelector('#gem-total');
 const journeyMap = document.querySelector('#journey-map');
+const chaseMeter = document.querySelector('#chase-meter');
+const chaseBar = chaseMeter.querySelector('[role=progressbar]');
 const instruction = document.querySelector('#game-instruction');
 const oreButton = document.querySelector('#ore-target');
 const carButton = document.querySelector('#car-target');
@@ -45,19 +49,20 @@ const lines = await fetch('./data/lines.json')
 preloadVoices(Object.values(lines));
 
 let world;
+let mine;
+let chase;
+let chaseCourses;
 let studio;
 let currentPlace;
 let planJourney;
 let makeJourneyMap;
 let islandStop;
-let route;
 let level = 0;
 let digging = false;
 let count;
 let crack;
 let crackSpoken;
 let oreShown;
-let lightsOn;
 let oreAt;
 let locations;
 let lastRest;
@@ -69,7 +74,6 @@ let ownedCar = loadCar(collection.has);
 let draft;
 let part;
 let partPage;
-let moveFrame;
 let boundaryFrame;
 let sceneFrame;
 let sceneId = 0;
@@ -84,18 +88,24 @@ function cleanScene() {
   cancelAnimationFrame(sceneFrame);
   studio?.destroy();
   studio = undefined;
+  chase?.destroy();
+  chase = undefined;
   world?.destroy();
   world = undefined;
+  mine = undefined;
   delete document.body.dataset.stage;
   delete document.body.dataset.renderer;
+  delete document.body.dataset.minePhase;
+  delete document.body.dataset.mineLayer;
+  delete document.body.dataset.chasePhase;
   for (const name of ['carPhase', 'journeyPhase', 'islandPhase', 'from', 'to']) delete overlay.dataset[name];
-  journeyMap.hidden = true;
+  journeyMap.hidden = chaseMeter.hidden = true;
   stageName.hidden = false;
   hideTargets();
+  effects.replaceChildren();
 }
 const currentStage = () => stages[level - 1];
 const oreRect = () => world.getRect();
-const carRect = () => world.getCarRect();
 const searchFraction = () => ({ large: 0.30, medium: 0.275, small: 0.25 })[settings.size]
   + [0.048, 0.024, 0][Math.floor(count / 2)];
 
@@ -104,12 +114,6 @@ function positionTarget(button, rect) {
   button.style.top = rect.top + 'px';
   button.style.width = rect.width + 'px';
   button.style.height = rect.height + 'px';
-}
-
-function followCar() {
-  if (carButton.hidden) return;
-  positionTarget(carButton, carRect());
-  moveFrame = requestAnimationFrame(followCar);
 }
 
 function sayLine(id, fallback) {
@@ -136,6 +140,13 @@ function gems(flying = false) {
 }
 
 function updateOre() {
+  if (mine) {
+    mine.kind = oreAt;
+    mine.oreVisible = oreShown;
+    mine.crack = mineSteps() === 3 ? [0, 1, 3, 5][crack] : crack;
+    world.render(mine);
+    return;
+  }
   if (level === 2 && oreShown) world.placeOre(locations[count], searchFraction());
   world.setOre(oreAt, oreShown);
   world.setCrack(crack);
@@ -146,7 +157,8 @@ function setupTargets(magnet = true) {
   gaze.setMagnet(magnet);
   exitProgress = 0;
   gaze.addTarget({
-    id: exit.id, el: exit, label: 'おわり', dwellMagnet: false, onSelect: leave,
+    // 「おわり」は その遊びだけを終えて「あそびを えらぶ」へ（きょうのせいかは、ホームへ戻るときだけ。先生の希望 2026-12-10）
+    id: exit.id, el: exit, label: 'おわり', dwellMagnet: false, onSelect: () => showMenu(lastMenuPage),
     onProgress: (value) => { exitProgress = value; },
   });
 }
@@ -161,10 +173,11 @@ function choice(parent, id, label, symbol, callback) {
 
 function hideTargets() {
   oreButton.hidden = carButton.hidden = true;
-  cancelAnimationFrame(moveFrame);
 }
 
+let lastMenuPage = 0;
 function showMenu(page = 0) {
+  lastMenuPage = page;
   cleanScene();
   header.hidden = instruction.hidden = overlay.hidden = true;
   menu.hidden = false;
@@ -186,19 +199,20 @@ function showMenu(page = 0) {
     choice(grid, 'stage-build', 'しまを つくる', 'pick', () => showIsland());
   }
   if (page) action(pager, 'stage-prev', 'まえ', 'back', () => showMenu(page - 1));
-  else action(pager, 'stage-home', 'ホーム', 'home', selections ? leave : goHome);
+  // 宝石を集めたか、建物を建てた日だけ「きょうのせいか」を出してからホームへ
+  else action(pager, 'stage-home', 'ホーム', 'home', () => (sessionGems || sessionBuildings.length ? leave() : goHome()));
   if (page < 2) action(pager, 'stage-next', 'つぎ', 'next', () => showMenu(page + 1));
 }
 
 async function startStage(number, continueSession = false) {
+  lastMenuPage = Math.min(2, Math.floor((number - 1) / 2));
   cleanScene();
   const scene = sceneId;
   level = number;
   count = crack = oreAt = part = partPage = 0;
   roundGems = [];
-  crackSpoken = oreShown = lightsOn = false;
+  crackSpoken = oreShown = false;
   draft = { ...ownedCar };
-  route = carRoute(level, settings.carSpeed, reducedMotion);
   locations = level === 2 ? searchLocations(settings.useVisibility) : [];
   if (!continueSession) lastRest = performance.now();
   menu.hidden = overlay.hidden = instruction.hidden = true;
@@ -209,7 +223,7 @@ async function startStage(number, continueSession = false) {
   gems();
   gaze.waitForDwellMove();
   setupTargets(false);
-  sayLine(currentStage().start);
+  sayLine(number === 3 && settings.input === 'tap' ? 'g_chase_tap' : currentStage().start);
 
   if (number === 4 || number === 5) {
     const { createCarStudio } = await import('./car-studio.js');
@@ -231,14 +245,54 @@ async function startStage(number, continueSession = false) {
     }
     return;
   }
-  await renderIsland({ stage: number, design: draft, route }, (view) => {
+  if (number === 1) {
+    mine = { depth: 0, layer: 0, kind: rollGem(1), oreVisible: false, crack: 0, opening: 0 };
+    const view = import('./mine-world.js').then((module) => module.createMineWorld);
+    const mounted = await mountActivity(view, createMineSvg, (instance) => {
+      instance.render(mine);
+      if (!oreButton.hidden) positionTarget(oreButton, oreRect());
+    });
+    if (mounted && scene === sceneId) startOre();
+    return;
+  }
+  if (number === 3) {
+    const [courses, { createChaseSvg }] = await Promise.all([import('./chase-course.js'), import('./chase-svg.js')]);
+    if (scene !== sceneId) return;
+    chaseCourses = courses;
+    const view = import('./chase-world.js').then((module) => module.createChaseWorld);
+    const mounted = await mountActivity(view, createChaseSvg, () => chase?.redraw(), { design: draft });
+    if (mounted && scene === sceneId) startChase();
+    return;
+  }
+  await renderIsland({ stage: number, design: draft, route: carRoute(level, settings.carSpeed, reducedMotion) }, () => {
     updateOre();
-    view.setLights(lightsOn);
     if (!oreButton.hidden) positionTarget(oreButton, oreRect());
   });
-  if (scene !== sceneId) return;
-  if (level <= 2) startOre();
-  if (level === 3) startChase();
+  if (scene === sceneId) startOre();
+}
+
+async function mountActivity(load, createFallback, ready, extra = {}) {
+  const scene = sceneId;
+  const options = {
+    size: settings.size,
+    buildings: islandBuildings.filter(({ id }) => collection.has(id)),
+    ...extra,
+    onLost() {
+      if (scene !== sceneId) return;
+      world?.destroy();
+      world = createFallback(worldElement, options);
+      document.body.dataset.renderer = 'svg';
+      ready(world);
+    },
+  };
+  const create = await load.catch(() => undefined);
+  if (scene !== sceneId) return false;
+  try { world = create?.(worldElement, options); } catch { world = null; }
+  if (world) {
+    document.body.dataset.renderer = 'webgl';
+    ready(world);
+  } else options.onLost();
+  return true;
 }
 
 async function renderIsland(extra, update) {
@@ -266,38 +320,51 @@ async function renderIsland(extra, update) {
   } else fallback();
 }
 
+const mineSteps = () => level === 1 && (count === 2 || count === 3) ? 5 : 3;
+
 function startOre() {
   digging = true;
   crack = 0;
-  oreAt = rollGem(level);
-  oreShown = true;
+  oreButton.dataset.crack = '0';
+  crackSpoken = false;
+  const chest = level === 1 && count === 4;
+  oreAt = mine ? mine.kind : rollGem(level);
+  oreShown = !chest;
   oreButton.hidden = instruction.hidden = false;
   overlay.hidden = true;
-  sayInstruction(currentStage().start, level === 1 ? 'eye' : 'search', 'こうせきを ほろう');
+  if (mine) {
+    mine.layer = count;
+    document.body.dataset.mineLayer = count + 1;
+    document.body.dataset.minePhase = chest ? 'chest' : 'ore';
+    sayInstruction(null, chest ? 'gem' : 'pick', chest ? 'たからばこを あけよう' : strata[count].label + 'を ほろう');
+    gaze.waitForDwellMove();
+  } else sayInstruction(currentStage().start, 'search', 'こうせきを ほろう');
+  const label = chest ? 'たからばこを あける' : level === 1 ? 'こうせきを ほる' : 'さがす：こうせき';
+  oreButton.setAttribute('aria-label', label);
   updateOre();
   positionTarget(oreButton, oreRect());
   setupTargets();
   gaze.addTarget({
     id: 'ore-target',
-    label: level === 1 ? 'こうせきを ほる' : 'さがす：こうせき',
+    label,
     el: oreButton,
     getRect: oreRect,
     dwellMagnet: level === 1,
-    repeatDwell: level === 1,
     recordDetails: level === 2 ? () => {
       const location = locations[count];
       return { row: Math.floor(location / 3), column: location % 3 };
     } : undefined,
     effect: 'tap',
-    onProgress: updateCrack,
-    onSelect: () => { void dig(); },
+    onProgress: chest ? undefined : updateCrack,
+    onSelect: chest ? openMineChest : () => { void dig(); },
   });
 }
 
 function updateCrack(progress, source) {
-  const next = progress >= 1 ? 3 : progress >= 0.66 ? 2 : progress >= 0.33 ? 1 : 0;
+  const steps = mineSteps();
+  const next = Math.floor(progress * steps + .001);
   if (next === crack || !digging || source === 'tap') return;
-  if (level === 1 && next > crack && next < 3) {
+  if (level === 1 && next > crack && next < steps) {
     void playEffect('tap');
     if (next === 1 && !crackSpoken) {
       crackSpoken = true;
@@ -305,7 +372,9 @@ function updateCrack(progress, source) {
     }
   }
   crack = next;
-  world.setCrack(crack);
+  oreButton.dataset.crack = crack;
+  if (mine) updateOre();
+  else world.setCrack(crack);
 }
 
 function delay(ms) {
@@ -373,12 +442,17 @@ async function dig() {
   const { left, top, width, height } = oreRect();
   const displayedCrack = crack;
   setupTargets(false);
+  if (mine) document.body.dataset.minePhase = 'breaking';
   oreButton.hidden = true;
-  // タップの場合も、三段階のひびを順に見せる。
-  for (let next = Math.min(3, displayedCrack + 1); next <= 3; next++) {
+  const steps = mineSteps();
+  const first = Math.min(steps, displayedCrack + 1);
+  // タップでも、見つめる場合と同じひびを順に見せる。
+  for (let next = first; next <= steps; next++) {
     crack = next;
-    world.setCrack(crack);
-    await delay(reducedMotion ? 42 : 92);
+    oreButton.dataset.crack = crack;
+    if (mine) updateOre();
+    else world.setCrack(crack);
+    await delay((reducedMotion ? 126 : 276) / steps);
     if (scene !== sceneId) return;
   }
   oreShown = false;
@@ -387,21 +461,76 @@ async function dig() {
   shardsFrom(left + width / 2, top + height / 2, oreAt);
   if (level === 1) sayLine('g_gem');
   sayInstruction(undefined, 'gem', gemKinds[oreAt].label + 'の ほうせき');
-  await collectGem(left + width / 2, top + height / 2, oreAt, startOre);
+  await collectGem(left + width / 2, top + height / 2, oreAt, mine ? descendMine : startOre);
 }
 
-async function collectGem(x, y, kind, next) {
-  const scene = sceneId;
+function descendMine() {
+  const from = mine.depth;
+  mine.layer = count;
+  mine.kind = count === 4 ? 5 : rollGem(1);
+  mine.oreVisible = count < 4;
+  mine.crack = 0;
+  document.body.dataset.minePhase = 'descending';
+  instruction.hidden = true;
+  setupTargets(false);
+  if (reducedMotion) {
+    mine.depth = count;
+    startOre();
+    return;
+  }
+  runPresentation(fast ? 650 : 2600, (progress) => {
+    const eased = progress * progress * (3 - 2 * progress);
+    mine.depth = from + eased;
+    world.render(mine);
+    if (progress === 1) startOre();
+  });
+}
+
+function openMineChest() {
+  const { left, top, width, height } = oreRect();
+  digging = false;
+  hideTargets();
+  setupTargets(false);
+  document.body.dataset.minePhase = 'opening';
+  instruction.hidden = true;
+  const prize = awardGem(5);
+  runPresentation(fast ? 900 : 2000, (progress) => {
+    const lift = Math.min(1, progress / .78);
+    mine.opening = reducedMotion ? 1 : lift * lift * (3 - 2 * lift);
+    if (mine.opening === 1 && instruction.hidden) {
+      sayInstruction(null, 'gem', 'にじいろの ほうせき');
+      instruction.hidden = false;
+    }
+    world.render(mine);
+    if (progress === 1) {
+      document.body.dataset.minePhase = 'ready';
+      void presentGem(left + width / 2, top + height * .17, 5, prize);
+    }
+  });
+}
+
+function awardGem(kind) {
   const index = count++;
   roundGems.push(kind);
   collection.add(kind);
   sessionGems++;
   gems(true);
+  return index;
+}
+
+async function presentGem(x, y, kind, index, next, hold = 0) {
+  const scene = sceneId;
+  if (hold) await delay(hold);
+  if (scene !== sceneId) return;
   await flyGem(x, y, index, kind);
   if (scene !== sceneId) return;
   gems();
   void playEffect('gem');
   atBreak(count === currentStage().goal ? showResult : next);
+}
+
+function collectGem(x, y, kind, next, hold) {
+  return presentGem(x, y, kind, awardGem(kind), next, hold);
 }
 
 function atBreak(next) {
@@ -414,33 +543,63 @@ function atBreak(next) {
 }
 
 function startChase() {
+  const { chaseCourse, createChase } = chaseCourses;
+  chase?.destroy();
   overlay.hidden = true;
-  carButton.hidden = instruction.hidden = false;
-  sayInstruction('g_chase', 'car', 'くるまを めで おいかけよう');
-  setupTargets();
-  route.run(true);
-  followCar();
-  gaze.addTarget({
-    id: carButton.id, el: carButton, label: 'くるまを おいかける', getRect: carRect,
-    dwellMagnet: false, effect: 'beep', onSelect: () => { void rewardFromCar(); },
+  chaseMeter.hidden = instruction.hidden = false;
+  setupTargets(false);
+  gaze.waitForDwellMove();
+  sayInstruction(settings.input === 'tap' ? 'g_chase_tap' : 'g_chase', 'car');
+  chase = createChase({
+    course: chaseCourse(count), settings, gaze, button: carButton, fast, reducedMotion,
+    draw(state) {
+      world.render(state);
+      if (!carButton.hidden) positionTarget(carButton, world.getRect());
+    },
+    getRect: () => world.getRect(),
+    progress(value) {
+      chaseBar.style.setProperty('--chase-progress', value);
+      chaseBar.setAttribute('aria-valuenow', Math.floor(value * 100));
+    },
+    change(phase) {
+      document.body.dataset.chasePhase = phase;
+      const lookout = phase === 'lookout';
+      carButton.hidden = !['road', 'lookout', 'follow'].includes(phase);
+      carButton.setAttribute('aria-label', lookout ? 'トンネルの でぐち' : 'くるまを おいかける');
+      if (phase === 'tunnel' || lookout) sayInstruction(settings.input === 'tap' ? 'g_chase_exit_tap' : 'g_chase_exit', 'eye');
+      if (phase === 'follow') {
+        sayInstruction('g_chase_followed', 'car');
+        sayLine('g_chase_followed');
+      }
+    },
+    reward: rewardFromCar,
   });
 }
 
-async function rewardFromCar() {
-  const scene = sceneId;
+function rewardFromCar({ left, top, width, height }, point, seconds) {
   const kind = rollGem(3);
-  route.run(false);
-  lightsOn = true;
-  world.setLights(true);
-  hideTargets();
-  setupTargets(false);
-  const { left, top, width, height } = carRect();
+  selections++;
+  recordSelection({
+    date: new Date().toISOString(), id: carButton.id, label: 'くるまを おいかける', mode: point.input,
+    seconds: Math.round(seconds * 100) / 100,
+    row: Math.floor(3 * point.y / innerHeight), column: Math.floor(3 * point.x / innerWidth),
+  });
   sayInstruction(undefined, 'gem', gemKinds[kind].label + 'の ほうせき');
-  await delay(480);
-  if (scene !== sceneId) return;
-  lightsOn = false;
-  world.setLights(false);
-  await collectGem(left + width / 2, top + height / 2, kind, startChase);
+  void collectGem(left + width / 2, top + height / 2, kind, showChaseRound, fast ? 280 : 850);
+}
+
+function showChaseRound() {
+  document.body.dataset.chasePhase = 'ready';
+  overlay.hidden = false;
+  instruction.hidden = true;
+  overlay.className = 'car-scene activity-result';
+  const actions = document.createElement('div');
+  actions.className = 'car-scene-actions';
+  overlay.replaceChildren(actions);
+  setupTargets();
+  gaze.waitForDwellMove();
+  action(actions, 'chase-next', 'つぎの みち', 'next', startChase);
+  action(actions, 'game-stages', 'あそびを えらぶ', 'grid', () => showMenu(1));
 }
 
 function showChoices(id, prompt, heading) {
@@ -609,7 +768,6 @@ async function showConstruction(building, page, growing) {
 function leave() {
   cleanScene();
   header.hidden = menu.hidden = instruction.hidden = true;
-  effects.replaceChildren();
   gaze.clearTargets();
   gaze.setMagnet(true);
   gaze.waitForDwellMove();
@@ -634,11 +792,8 @@ function leave() {
   footer.className = 'summary-actions';
   summary.append(footer);
   overlay.replaceChildren(summary);
-  runPresentation(fast ? 1500 : 10000, (progress) => {
-    if (progress !== 1) return;
-    gaze.waitForDwellMove();
-    action(footer, 'game-home', 'ホームへ', 'home', goHome);
-  });
+  // 「ホームへ」は すぐに出す（待たせない）
+  action(footer, 'game-home', 'ホームへ', 'home', goHome);
 }
 
 function showBuilder(announce = false) {
@@ -809,7 +964,7 @@ function showResult({ resume } = {}) {
   setupTargets();
   gaze.waitForDwellMove();
   overlay.hidden = false;
-  overlay.className = '';
+  overlay.className = !resume && (level === 1 || level === 3) ? 'activity-result' : '';
   const box = document.createElement('section');
   box.id = resume ? 'game-rest' : 'game-clear';
   box.className = 'panel game-result';
@@ -844,6 +999,7 @@ addEventListener('resize', () => {
   // 描画側が新しい画面サイズを反映したあと、ボタンを重ね直す。
   requestAnimationFrame(() => {
     if (!oreButton.hidden) positionTarget(oreButton, oreRect());
+    chase?.redraw();
   });
 });
 addEventListener('pagehide', (event) => {

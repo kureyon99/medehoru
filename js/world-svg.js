@@ -117,7 +117,12 @@ const cutLines = [
   'M170 291 153 320 M107 177 77 147 39 132 0 144 M226 141 253 100 288 93 320 74 M143 248 99 258 69 302',
 ];
 
-function oreFace(face, index) {
+const hardCutLines = [cutLines[0], 'M181 124 226 141 250 174 306 207',
+  'M151 164 107 177 66 227 17 245 M170 201 143 248 170 291',
+  'M170 291 153 320 M226 141 253 100 288 93 320 74',
+  'M107 177 77 147 39 132 0 144 M143 248 99 258 69 302'];
+
+function oreFace(face, index, paths = cutLines) {
   const points = [];
   for (let i = 0; i < 13; i++) {
     const x = (i * 121 + index * 51 + 24) % 279;
@@ -125,13 +130,15 @@ function oreFace(face, index) {
     const color = rainbowColors[(i + index * 3) % rainbowColors.length];
     points.push(`<path fill="#293b36" opacity=".5" d="M${x + 4} ${y + 5}h34v24h-34Z"/><path fill="var(--gem, ${color})" d="M${x} ${y}h33v21h-33Z"/><path fill="#fff3da" opacity=".78" d="M${x} ${y}h19v7h-19Z"/>`);
   }
-  const cracks = cutLines.map((path, i) => `<g data-cut="${i + 1}" visibility="hidden" fill="none" stroke-linejoin="round">
+  const cracks = paths.map((path, i) => `<g data-cut="${i + 1}" visibility="hidden" fill="none" stroke-linejoin="round">
     <path d="${path}" stroke="#a48d6b" stroke-width="18"/><path d="${path}" stroke="#332920" stroke-width="11"/></g>`);
   return `<clipPath id="ore-face-${index}"><polygon points="${face.polygon}"/></clipPath>
     <polygon points="${face.polygon}" fill="${face.color}" stroke="#675f50" stroke-width="2"/>
     <polygon points="${face.polygon}" fill="url(#ore-noise)"/>
     <g clip-path="url(#ore-face-${index})"><g transform="matrix(${face.matrix})">${points.join('')}${cracks.join('')}</g></g>`;
 }
+
+export const mineOreFaces = () => faces.map((face, index) => oreFace(face, index, hardCutLines)).join('');
 
 export function createSvgWorld(container, { size, stage, design, route, buildings = [], construction, reducedMotion }) {
   const scale = { large: 1.09, medium: 1, small: 0.89 }[size];
@@ -153,7 +160,7 @@ export function createSvgWorld(container, { size, stage, design, route, building
         <rect x="410" y="261" width="5" height="5"/><rect x="462" y="192" width="4" height="4"/><rect x="655" y="166" width="4" height="4"/>
         <rect x="764" y="271" width="5" height="5"/><rect x="772" y="342" width="3" height="3"/><rect x="415" y="337" width="4" height="4"/>
       </g>
-      ${faces.map(oreFace).join('')}
+      ${faces.map((face, index) => oreFace(face, index)).join('')}
       <g class="ore-prism" visibility="hidden">
         ${rainbowColors.map((color, i) =>
           `<rect x="586" y="139" width="8" height="8" fill="${color}" transform="rotate(${60 * i} 590 320)"/>`).join('')}

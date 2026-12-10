@@ -49,8 +49,10 @@ const actionsEl = document.querySelector('#moji-actions');
 const preview = document.querySelector('#moji-preview');
 const previewArc = preview.querySelector('.moji-preview-arc');
 
-let text = readSaved('mojiDraft', '');
-if (typeof text !== 'string') text = '';
+// 開くたびに空からはじめる（前に入れた文は残さない。先生の希望 2026-12-10）
+let text = '';
+writeSaved('mojiDraft', '');
+writeSaved('mojiHistory', []);
 let zoom = null; // 大きくしている間の情報
 let paused = false; // 「やすむ」の間は、つづける 以外は選ばない
 let anchor = null; // 見ている枠 { key, cells, rect }
@@ -165,21 +167,26 @@ function openZoom(win, point, { needMove = false } = {}) {
   const textRect = document.querySelector('.moji-text').getBoundingClientRect();
   const top = textRect.bottom + 12;
   const { cols, rows } = win.show;
-  const hintSpace = 56;
-  const step = Math.min((innerWidth - 32) / cols, (innerHeight - top - hintSpace - 12) / rows, 224);
-  const size = Math.round(step * 0.93);
-  const width = cols * step - (step - size);
-  const height = rows * step - (step - size);
+  // 大きくした文字は、文字の欄より下の画面いっぱいに広げる（先生の希望 2026-12-10：もっと大きいほうが選びやすい）
+  const hintSpace = 50;
+  const gapPx = Math.round(Math.min(innerWidth, innerHeight) * 0.012) + 6;
+  const areaW = innerWidth - 24;
+  const areaH = innerHeight - top - hintSpace - 8;
+  const cellW = (areaW - gapPx * (cols - 1)) / cols;
+  const cellH = (areaH - gapPx * (rows - 1)) / rows;
+  const stepX = cellW + gapPx;
+  const stepY = cellH + gapPx;
+  const size = Math.min(cellW, cellH); // 文字の大きさの目安
+  const width = areaW;
+  const height = areaH;
   const looked = nearestCell(point.x, point.y);
   let gi = win.cells.indexOf(looked);
   if (gi < 0) gi = Math.floor(win.cells.length / 2);
-  const gx = (gi % cols) * step + size / 2;
-  const gy = Math.floor(gi / cols) * step + size / 2;
-  // 見ていた文字が目の下に来るように置き、画面からはみ出す分だけ寄せる
-  const left = Math.min(Math.max(point.x - gx, 16), innerWidth - width - 16);
-  const panelTop = Math.min(Math.max(point.y - gy, top), innerHeight - height - hintSpace);
-  const lookedCenter = { x: left + gx, y: panelTop + gy };
-  const shifted = Math.hypot(lookedCenter.x - point.x, lookedCenter.y - point.y) > size * 0.45;
+  const left = 12;
+  const panelTop = top;
+  const lookedCenter = { x: left + (gi % cols) * stepX + cellW / 2, y: panelTop + Math.floor(gi / cols) * stepY + cellH / 2 };
+  // 見ていた文字が目の下から外れたら、目を動かすまで決めない（そのまま見ていて別の文字が入らないように）
+  const shifted = Math.abs(lookedCenter.x - point.x) > cellW * 0.45 || Math.abs(lookedCenter.y - point.y) > cellH * 0.45;
   needMove = needMove || shifted;
 
   const backdrop = document.createElement('div');
@@ -204,23 +211,24 @@ function openZoom(win, point, { needMove = false } = {}) {
     span.textContent = label.text;
     el.append(span);
     // たまり方は、文字に重ねず「ふちの線」で見せる
-    el.insertAdjacentHTML('beforeend', '<svg class="moji-cell-ring" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><rect x="2" y="2" width="96" height="96" rx="9" pathLength="100"/></svg>');
-    const x = left + (i % cols) * step;
-    const y = panelTop + Math.floor(i / cols) * step;
-    Object.assign(el.style, { left: x + 'px', top: y + 'px', width: size + 'px', height: size + 'px', fontSize: (label.word ? size * 0.22 : size * 0.56) + 'px' });
+    // たまり方は、文字に重ねず、下のふちの横の線がのびる形で見せる
+    el.insertAdjacentHTML('beforeend', '<i class="moji-cell-bar" aria-hidden="true"></i>');
+    const x = left + (i % cols) * stepX;
+    const y = panelTop + Math.floor(i / cols) * stepY;
+    Object.assign(el.style, { left: x + 'px', top: y + 'px', width: cellW + 'px', height: cellH + 'px', fontSize: (label.word ? size * 0.24 : size * 0.62) + 'px' });
     document.body.append(el);
     if (motion) {
       // 表の文字の位置から、なめらかに大きくなる
       const from = cell.el.getBoundingClientRect();
-      const dx = from.left + from.width / 2 - (x + size / 2);
-      const dy = from.top + from.height / 2 - (y + size / 2);
+      const dx = from.left + from.width / 2 - (x + cellW / 2);
+      const dy = from.top + from.height / 2 - (y + cellH / 2);
       el.animate([
-        { transform: `translate(${dx}px, ${dy}px) scale(${from.width / size})`, opacity: 0.6 },
+        { transform: `translate(${dx}px, ${dy}px) scale(${from.width / cellW}, ${from.height / cellH})`, opacity: 0.6 },
         { transform: 'none', opacity: 1 },
       ], { duration: 280, easing: 'cubic-bezier(.2,.8,.2,1)' });
     }
     if (cell.key) {
-      const ring = el.querySelector('.moji-cell-ring rect');
+      const bar = el.querySelector('.moji-cell-bar');
       gaze.addTarget({
         id: el.id,
         el,
@@ -228,7 +236,7 @@ function openZoom(win, point, { needMove = false } = {}) {
         label: 'もじ：' + label.text,
         effect: 'select',
         enabled: () => !paused,
-        onProgress: (value) => { ring.style.strokeDashoffset = String(100 - value * 100); },
+        onProgress: (value) => { bar.style.transform = `scaleX(${value})`; },
         onSelect: () => choose(cell, el),
       });
     }
@@ -265,7 +273,7 @@ function closeZoom(chosenEl) {
     const keep = el === chosenEl;
     el.animate([
       { transform: keep ? 'scale(1.06)' : 'none', opacity: 1 },
-      { transform: `translate(${dx}px, ${dy}px) scale(${to.width / from.width})`, opacity: 0 },
+      { transform: `translate(${dx}px, ${dy}px) scale(${to.width / from.width}, ${to.height / from.height})`, opacity: 0 },
     ], { duration: keep ? 260 : 200, easing: 'ease-in', fill: 'forwards' }).finished.finally(() => el.remove());
   }
   backdrop.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: 'forwards' }).finished.finally(() => backdrop.remove());
@@ -359,10 +367,6 @@ async function loadWords() {
   update();
 }
 
-function history() {
-  const saved = readSaved('mojiHistory', []);
-  return Array.isArray(saved) ? saved.filter((item) => typeof item?.text === 'string') : [];
-}
 
 // カタカナのことば（トイレなど）も、ひらがなで入れた文字で見つかるように
 const toHira = (word) => word.replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60)).replace(/\s/g, '');
@@ -374,15 +378,12 @@ function suggestions() {
   const partial = chars.slice(start).join('');
   const seen = new Set();
   const pool = [];
-  for (const item of history()) pool.push({ word: item.text, score: 10 + item.count * 5, whole: true });
   for (const item of words) pool.push(item);
   const result = [];
   for (const item of pool.sort((a, b) => b.score - a.score)) {
     if (result.length >= (innerWidth < 600 ? 2 : 3)) break;
-    if (!partial) {
-      // まだ何も入れていない（区切りのあと）ときは、よく使った文だけ
-      if (!item.whole || text) continue;
-    } else if (!toHira(item.word).startsWith(partial) || toHira(item.word) === partial) continue;
+    if (!partial) continue; // 何も入れていないときは候補を出さない（よく使った文の履歴は出さない。先生の希望）
+    else if (!toHira(item.word).startsWith(partial) || toHira(item.word) === partial) continue;
     if (seen.has(item.word)) continue;
     seen.add(item.word);
     result.push({ word: item.word, replace: Array.from(partial).length });
@@ -456,7 +457,6 @@ function paintModifiers() {
 
 function update() {
   paintModifiers();
-  writeSaved('mojiDraft', text);
   renderText();
   renderSuggestions();
 }
@@ -470,12 +470,6 @@ action('moji-say', 'よむ', 'speak', () => {
   if (!sentence) return;
   stopVoice();
   speak({ reading: sentence.replace(/　/g, '、') });
-  const list = history();
-  const found = list.find((item) => item.text === sentence);
-  if (found) found.count += 1;
-  else list.push({ text: sentence, count: 1 });
-  list.sort((a, b) => b.count - a.count);
-  writeSaved('mojiHistory', list.slice(0, 40));
   recordSelection({ date: new Date().toISOString(), id: 'moji-say', label: 'もじ：' + sentence, seconds: 0, row: 1, column: 1, mode: gaze.mode });
   output.animate([{ backgroundColor: '#f7e3b5' }, { backgroundColor: 'transparent' }], { duration: 900, easing: 'ease-out' });
 });

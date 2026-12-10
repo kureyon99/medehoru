@@ -43,6 +43,21 @@
   "text": "くるまを めで おいかけよう",
   "voice": "audio/g_chase.m4a"
  },
+ "g_chase_exit": {
+  "text": "トンネルの でぐちを みよう"
+ },
+ "g_chase_tap": {
+  "text": "くるまを タップしよう"
+ },
+ "g_chase_exit_tap": {
+  "text": "トンネルの でぐちを タップしよう"
+ },
+ "g_chase_followed": {
+  "text": "ついていけたね"
+ },
+ "g_mine_clear": {
+  "text": "にじいろの ほうせきを みつけたよ"
+ },
  "g_chase_clear": {
   "text": "ほうせきを ３こ もらったよ",
   "voice": "audio/g_chase_clear.m4a"

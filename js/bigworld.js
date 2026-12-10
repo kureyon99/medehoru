@@ -209,10 +209,11 @@ const isTown = (x, z) => x >= 28 && z >= -27 && z <= 13;
 const isSchool = (x, z) => x >= 27 && z >= 14 && z <= 39;
 const TUNNEL_CEILING = 5.3;
 
-function makeTerrain(surfaces, details) {
+function makeTerrain(surfaces, details, chase) {
   const cells = new Map();
-  for (let x = -bounds.x; x <= bounds.x; x++) {
-    for (let z = -bounds.z; z <= bounds.z; z++) {
+  const [left, right, north, south] = chase ? [-53, 38, -21, 34] : [-bounds.x, bounds.x, -bounds.z, bounds.z];
+  for (let x = left; x <= right; x++) {
+    for (let z = north; z <= south; z++) {
       if (!onPlinth(x, z) || island(x, z)) continue;
       const id = key(x, z);
       const paved = road.has(id);
@@ -607,7 +608,7 @@ function movingCoast(scene, cube, materials) {
   };
 }
 
-export function createBigWorld(renderer, { evening = false, coastOnly = false, journey = false, buildings = [] } = {}) {
+export function createBigWorld(renderer, { evening = false, coastOnly = false, journey = false, buildings = [], chase = false } = {}) {
   renderer.setPixelRatio(Math.min(globalThis.devicePixelRatio || 1, 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -619,7 +620,7 @@ export function createBigWorld(renderer, { evening = false, coastOnly = false, j
   const scene = new THREE.Scene();
   const cream = evening ? '#e9d8bd' : BACKGROUND;
   scene.background = new THREE.Color(cream);
-  scene.fog = new THREE.Fog(cream, 169, 254);
+  scene.fog = new THREE.Fog(cream, chase ? 36 : 169, chase ? 64 : 254);
   scene.add(new THREE.HemisphereLight(evening ? '#f4e5d6' : '#ffefd7', '#8b7966', evening ? 0.95 : 1.65));
   const sun = new THREE.DirectionalLight(evening ? '#ffca97' : '#fff1d8', evening ? 1.65 : 2.15);
   sun.position.set(-63, 86, 45);
@@ -661,7 +662,7 @@ export function createBigWorld(renderer, { evening = false, coastOnly = false, j
       }
     }
   };
-  const ground = makeTerrain(surfaces, details);
+  const ground = makeTerrain(surfaces, details, chase);
   const terrainBlocks = ground.blocksSight;
   ground.blocksSight = (x, y, z) => terrainBlocks(x, y, z) ||
     !!scenery.get(key(Math.round(x), Math.round(z)))?.some((box) =>

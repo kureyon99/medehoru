@@ -15,6 +15,12 @@ const crackPaths = [
   'M18 13 24 15 26 19 31 21 M15 16 10 17 7 22 2 23 M17 20 14 25 17 29',
   'M17 29 16 32 M10 17 8 14 4 12 0 13 M24 15 25 10 29 8 32 9 M14 25 9 26 6 31',
 ];
+const hardCrackPaths = [crackPaths[0],
+  'M18 13 24 15 26 19 31 21',
+  'M15 16 10 17 7 22 2 23 M17 20 14 25 17 29',
+  'M17 29 16 32 M24 15 25 10 29 8 32 9',
+  'M10 17 8 14 4 12 0 13 M14 25 9 26 6 31',
+];
 let seed;
 
 function random() {
@@ -225,7 +231,8 @@ function addScenery(scene, cube, stage) {
   put(shore, 0.75, 0.36, 0.12, school + 0.37, 5.37, z);
 }
 
-function makeOre(cube, group) {
+export function makeOre(cube, group, hard = false) {
+  if (hard) seed = 413;
   const ore = new THREE.Group();
   group.add(ore);
   const maps = gemColors.map((gem, kind) => {
@@ -245,10 +252,11 @@ function makeOre(cube, group) {
     return new THREE.MeshStandardMaterial({ map: base, roughness: 0.72 });
   });
   const core = box(cube, ore, maps[0], [1, 1, 1], [0, 0, 0]);
-  const cracks = [1, 2, 3].map((stage) => new THREE.MeshBasicMaterial({
+  const paths = hard ? hardCrackPaths : crackPaths;
+  const cracks = paths.map((_, stage) => new THREE.MeshBasicMaterial({
     map: texture((c) => {
       c.lineJoin = 'round';
-      for (const path of crackPaths.slice(0, stage)) {
+      for (const path of paths.slice(0, stage + 1)) {
         const line = new Path2D(path);
         c.strokeStyle = '#a28d70';
         c.lineWidth = 2.9;

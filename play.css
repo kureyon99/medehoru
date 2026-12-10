@@ -586,3 +586,69 @@ body[data-stage="5"] .sound-notice {
   .game-arrival .game-result-actions .action { font-size: clamp(16px, 4.6vw, 22px); padding: 4px 2px; }
   .game-arrival .game-result-actions .icon { font-size: 1.6em; }
 }
+
+body:is([data-stage="1"], [data-stage="3"]) .game-top { gap: clamp(8px, 2vw, 22px); }
+body:is([data-stage="1"], [data-stage="3"]) .game-hud { min-width: 0; gap: 8px; }
+body:is([data-stage="1"], [data-stage="3"]) .exit-target {
+  min-height: clamp(72px, 11vh, 116px);
+  min-width: clamp(92px, 16vw, 207px);
+  font-size: clamp(17px, 2.7vw, 32px);
+  white-space: nowrap;
+}
+body[data-stage="3"] .game-hud { flex: 0 1 615px; }
+body[data-stage="3"] .gem-total { grid-row: 3; }
+#chase-meter {
+  width: 100%;
+  display: grid;
+  gap: clamp(3px, .7vh, 7px);
+  padding: clamp(5px, .9vh, 10px) clamp(8px, 1.25vw, 16px);
+  border-radius: 13px;
+  font-size: clamp(15px, 1.9vw, 25px);
+  line-height: 1.18;
+}
+.chase-track {
+  height: clamp(16px, 3.2vh, 32px);
+  overflow: hidden;
+  border: 2px solid #745639;
+  border-radius: 7px;
+  background: #dac8a8;
+}
+.chase-track::before {
+  content: '';
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: #f2a93b;
+  transform-origin: left;
+  transform: scaleX(var(--chase-progress, 0));
+}
+.chase-drawing { background: #efe4cf; }
+body[data-chase-phase="lookout"] #car-target {
+  border: 4px solid #815b36;
+  border-radius: 17px;
+  box-shadow: inset 0 0 0 3px #fff1cc, 0 0 0 2px #fff1cc;
+}
+body[data-chase-phase="lookout"] #car-target::after {
+  content: 'でぐち';
+  position: absolute;
+  inset: auto 0 0;
+  padding: 3px 6px;
+  background: #f8e8c4;
+  border-radius: 0 0 11px 11px;
+  color: var(--ink);
+  font-size: clamp(16px, 2.6vw, 27px);
+}
+#game-overlay.activity-result { background: none; place-items: end center; pointer-events: none; }
+#game-overlay.activity-result .game-result { width: min(100%, 750px); padding: clamp(10px, 1.5vh, 16px); gap: 8px; }
+.activity-result .game-result > .icon { display: none; }
+.activity-result .game-result h2 { font-size: clamp(25px, 4vh, 48px); }
+.activity-result .game-result p { font-size: clamp(14px, 2.1vh, 24px); }
+.activity-result .game-result-actions .action { pointer-events: auto; min-height: clamp(95px, 14vh, 130px); }
+.activity-result .car-scene-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+@media (max-width: 600px) {
+  body:is([data-stage="1"], [data-stage="3"]) .exit-target { padding-inline: 5px; gap: .25em; }
+  body:is([data-stage="1"], [data-stage="3"]) .game-round { gap: 6px; }
+  body:is([data-stage="1"], [data-stage="3"]) .gem-counter .icon { width: clamp(15px, 4vw, 24px); }
+  .activity-result .game-result-actions .action { font-size: clamp(16px, 4.3vw, 24px); padding: 5px; }
+}
