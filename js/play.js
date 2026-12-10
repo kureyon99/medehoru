@@ -1,4 +1,7 @@
 import { carParts, carRoute, destinations, loadCar, paints, unlockableParts } from './car.js';
+import { chaseCourse, initialGap, smooth } from './chase-course.js';
+import { createChase } from './chase-input.js';
+import { sideCar } from './chase-vehicles.js';
 import { discoverySpots } from './drive-discoveries.js';
 import { createGaze } from './gaze.js';
 import { createGemCollection, gemColors, gemDrawing, gemKinds, rollGem } from './gems.js';
@@ -39,6 +42,7 @@ const gemTotal = document.querySelector('#gem-total');
 const journeyMap = document.querySelector('#journey-map');
 const chaseMeter = document.querySelector('#chase-meter');
 const chaseBar = chaseMeter.querySelector('[role=progressbar]');
+const chaseCallout = document.querySelector('#chase-callout');
 const driveHud = document.querySelector('#drive-hud');
 const driveScenery = document.querySelector('#drive-scenery');
 const driveSteps = driveHud.querySelector('.drive-steps');
@@ -56,7 +60,6 @@ preloadVoices(Object.values(lines));
 let world;
 let mine;
 let chase;
-let chaseCourses;
 let drive;
 let studio;
 let currentPlace;
@@ -84,6 +87,9 @@ let boundaryFrame;
 let sceneFrame;
 let sceneId = 0;
 let exitProgress = 0;
+let drivePointer;
+let driveTouchPress = false;
+let directDriveClick;
 
 const exit = tile({ id: 'game-exit', label: 'おわり', symbol: 'exit', className: 'panel action exit-target' });
 document.querySelector('#exit-slot').append(exit);
@@ -106,6 +112,8 @@ function cleanScene() {
   delete document.body.dataset.minePhase;
   delete document.body.dataset.mineLayer;
   delete document.body.dataset.chasePhase;
+  delete document.body.dataset.chaseBoost;
+  chaseCallout.hidden = true;
   delete document.body.dataset.drivePhase;
   delete document.body.dataset.driveView;
   driveHud.hidden = driveCockpit.hidden = true;
@@ -132,8 +140,8 @@ function sayLine(id, fallback) {
   speak(lines[id] ?? fallback);
 }
 
-function sayInstruction(id, symbol, fallback = '') {
-  instruction.innerHTML = icon(symbol);
+function sayInstruction(id, symbol, fallback = '', { gem } = {}) {
+  instruction.innerHTML = gem === undefined ? icon(symbol) : gemDrawing(gem);
   const label = document.createElement('span');
   label.textContent = lines[id]?.text ?? fallback;
   instruction.append(label);
@@ -181,6 +189,56 @@ function action(parent, id, label, symbol, callback) {
 
 function choice(parent, id, label, symbol, callback) {
   return addButton(gaze, parent, { id, label, symbol, className: 'panel game-choice' }, callback);
+}
+
+function rememberDrivePointer(event) {
+  if (!event.buttons && event.pointerType !== 'touch') {
+    drivePointer = { x: event.clientX, y: event.clientY };
+  }
+}
+
+for (const type of ['pointermove', 'pointerover']) {
+  document.addEventListener(type, rememberDrivePointer, { passive: true });
+}
+function clearDrivePointer() { drivePointer = undefined; }
+document.documentElement.addEventListener('pointerleave', clearDrivePointer);
+window.addEventListener('blur', clearDrivePointer);
+document.addEventListener('visibilitychange', clearDrivePointer);
+window.addEventListener('pointerdown', (event) => {
+  driveTouchPress = event.pointerType === 'touch';
+  if (driveTouchPress) clearDrivePointer();
+}, { capture: true, passive: true });
+window.addEventListener('pointercancel', () => { driveTouchPress = false; });
+window.addEventListener('click', (event) => {
+  directDriveClick = driveTouchPress || event.detail === 0 ? event : undefined;
+  driveTouchPress = false;
+}, { capture: true, passive: true });
+
+function driveButton(parent, id, label, symbol, className, onSelect) {
+  const el = tile({ id, label, symbol, className });
+  parent.append(el);
+  const nearCard = (point) => {
+    if (!point) return false;
+    const rect = el.getBoundingClientRect();
+    return Math.hypot(Math.max(rect.left - point.x, 0, point.x - rect.right),
+      Math.max(rect.top - point.y, 0, point.y - rect.bottom)) <= 24;
+  };
+  let needsReentry = nearCard(drivePointer) || nearCard(gaze.getPoint());
+  const scene = sceneId;
+  function checkReentry() {
+    if (scene !== sceneId || !el.isConnected) return;
+    if (drivePointer && !nearCard(drivePointer) && !nearCard(gaze.getPoint())) needsReentry = false;
+    if (needsReentry) requestAnimationFrame(checkReentry);
+  }
+  // 端で視線を外したときも、磁石の範囲を出たことを確認する。
+  if (needsReentry) requestAnimationFrame(checkReentry);
+  gaze.addTarget({ id, label, el, onSelect,
+    get passive() {
+      // 指やキーボードからの操作は、そのクリックの間だけ受け付ける。
+      return needsReentry && !directDriveClick?.eventPhase;
+    },
+  });
+  return el;
 }
 
 function hideTargets() {
@@ -273,9 +331,8 @@ async function startStage(number, continueSession = false) {
     return;
   }
   if (number === 3) {
-    const [courses, { createChaseSvg }] = await Promise.all([import('./chase-course.js'), import('./chase-svg.js')]);
+    const { createChaseSvg } = await import('./chase-svg.js');
     if (scene !== sceneId) return;
-    chaseCourses = courses;
     const view = import('./chase-world.js').then((module) => module.createChaseWorld);
     const mounted = await mountActivity(view, createChaseSvg, () => chase?.redraw(), { design: draft });
     if (mounted && scene === sceneId) startChase();
@@ -560,36 +617,103 @@ function atBreak(next) {
 }
 
 function startChase() {
-  const { chaseCourse, createChase } = chaseCourses;
   chase?.destroy();
+  const kind = count === 2 ? 5 : Math.floor(Math.random() * 3);
+  const course = { ...chaseCourse(count), kind };
+  let prize;
+  let delivered = false;
   overlay.hidden = true;
+  overlay.replaceChildren();
   chaseMeter.hidden = instruction.hidden = false;
-  setupTargets(false);
-  gaze.waitForDwellMove();
-  sayInstruction(settings.input === 'tap' ? 'g_chase_tap' : 'g_chase', 'car');
+  chaseCallout.hidden = true;
+  chaseMeter.querySelector('#chase-opponent').textContent = course.opponent.name;
+  chaseMeter.querySelector('.chase-meter-own').innerHTML = sideCar(draft);
+  chaseMeter.querySelector('.chase-meter-front').innerHTML = sideCar(course.opponent, gemColors[kind]);
+  setupTargets();
+  const routeTip = () => sayInstruction(settings.input === 'tap' ? 'g_chase_tap' : 'g_chase', 'car');
+  const waitAtExit = lines.g_chase_wait_exit?.text ?? 'でぐちで まとう';
+  const waitForCar = lines.g_chase_waiting?.text ?? 'まってるよ';
+  routeTip();
+  // 的の近くに表示される案内や「おわり」を見たときは、車を加速させない。
+  const panels = [chaseMeter, stageName, counter, gemTotal, instruction, exit];
+  const blocked = ({ x, y }) => panels.some((panel) => {
+    if (panel.hidden) return false;
+    const rect = panel.getBoundingClientRect();
+    if (!rect?.width || !rect.height) return false;
+    const margin = panel === exit ? 24 : 0;
+    return Math.hypot(Math.max(rect.left - x, 0, x - rect.right), Math.max(rect.top - y, 0, y - rect.bottom)) <= margin;
+  });
   chase = createChase({
-    course: chaseCourse(count), settings, gaze, button: carButton, fast, reducedMotion,
+    course, settings, gaze, button: carButton, fast, reducedMotion, blocked,
     draw(state) {
       world.render(state);
       if (!carButton.hidden) positionTarget(carButton, world.getRect());
+      const fraction = state.gap / initialGap;
+      chaseBar.style.setProperty('--chase-gap', fraction);
+      const percent = Math.ceil(fraction * 100);
+      if (chaseBar.getAttribute('aria-valuenow') !== String(percent)) chaseBar.setAttribute('aria-valuenow', percent);
+      if (state.watching) document.body.dataset.chaseBoost = '';
+      else delete document.body.dataset.chaseBoost;
+      const { target, player, rival } = world.getAnchors();
+      const hint = state.phase === 'lookout' ? (state.exitSeen ? waitAtExit : 'でぐち')
+        : state.help && state.phase !== 'reward' ? waitForCar : '';
+      if (chaseCallout.textContent !== hint) chaseCallout.textContent = hint;
+      chaseCallout.hidden = !hint;
+      if (hint) {
+        chaseCallout.style.left = Math.max(91, Math.min(innerWidth - 91, target.x)) + 'px';
+        chaseCallout.style.top = target.y + 'px';
+      }
+      if (prize) {
+        const p = reducedMotion ? 1 : smooth((state.gift - .22) / .52);
+        prize.style.left = rival.x + (player.x - rival.x) * p + 'px';
+        prize.style.top = rival.y + (player.y - rival.y) * p - Math.sin(p * Math.PI) * 48 + 'px';
+        prize.style.opacity = smooth((state.gift - .12) / .15) * (1 - smooth((state.gift - .78) / .22));
+        if (!delivered && state.gift >= .75) {
+          delivered = true;
+          gems();
+          void playEffect('gem');
+        }
+      }
     },
     getRect: () => world.getRect(),
-    progress(value) {
-      chaseBar.style.setProperty('--chase-progress', value);
-      chaseBar.setAttribute('aria-valuenow', Math.floor(value * 100));
-    },
+    waiting() { sayLine('g_chase_waiting'); },
     change(phase) {
       document.body.dataset.chasePhase = phase;
       const lookout = phase === 'lookout';
-      carButton.hidden = !['road', 'lookout', 'follow'].includes(phase);
-      carButton.setAttribute('aria-label', lookout ? 'トンネルの でぐち' : 'くるまを おいかける');
-      if (phase === 'tunnel' || lookout) sayInstruction(settings.input === 'tap' ? 'g_chase_exit_tap' : 'g_chase_exit', 'eye');
-      if (phase === 'follow') {
-        sayInstruction('g_chase_followed', 'car');
+      carButton.hidden = phase === 'reward';
+      carButton.setAttribute('aria-label', lookout ? 'トンネルの でぐち' : course.opponent.name + 'を おいかける');
+      if (lookout) {
+        sayInstruction(settings.input === 'tap' ? 'g_chase_exit_tap' : 'g_chase_exit', 'eye');
+        sayLine(settings.input === 'tap' ? 'g_chase_exit_tap' : 'g_chase_exit');
+      } else if (phase === 'found') {
+        sayInstruction('g_chase_followed', 'car', 'みつけた！');
         sayLine('g_chase_followed');
+      } else if (phase === 'follow') {
+        routeTip();
       }
     },
-    reward: rewardFromCar,
+    reward(point, seconds) {
+      if (point) {
+        selections++;
+        recordSelection({
+          date: new Date().toISOString(), id: carButton.id, label: 'くるまを おいかける', mode: point.input,
+          seconds: Math.round(seconds * 100) / 100,
+          row: Math.floor(3 * point.y / innerHeight), column: Math.floor(3 * point.x / innerWidth),
+        });
+      }
+      awardGem(kind);
+      const line = 'g_chase_caught_' + gemKinds[kind].id;
+      sayInstruction(line, 'gem', 'おいついた！ ' + gemKinds[kind].label + 'の ほうせき', { gem: kind });
+      sayLine(line);
+      prize = document.createElement('div');
+      prize.className = 'chase-prize';
+      prize.innerHTML = gemDrawing(kind);
+      effects.append(prize);
+    },
+    finish() {
+      prize?.remove();
+      atBreak(count === currentStage().goal ? showResult : showChaseRound);
+    },
   });
 }
 
@@ -638,9 +762,13 @@ async function startDrive(scene) {
         overlay.replaceChildren(section);
         setupTargets();
         gaze.waitForDwellMove();
+        sayLine('g_drive_crossroad');
         for (const [id, { name }] of Object.entries(branches)) {
           const { label, symbol } = driveDirections[id];
-          const card = choice(section, 'drive-' + id, label, symbol, () => take(id));
+          const card = driveButton(section, 'drive-' + id, label, symbol, 'panel game-choice', () => {
+            sayLine('g_drive_' + id);
+            take(id);
+          });
           const caption = document.createElement('small');
           caption.textContent = name;
           card.append(caption);
@@ -652,6 +780,7 @@ async function startDrive(scene) {
       driveScenery.textContent = 'しまに とうちゃく';
       awardGem(0);
       void playEffect('gem');
+      sayLine('g_drive_home');
     },
     finish() {
       atBreak(() => {
@@ -669,23 +798,11 @@ async function startDrive(scene) {
         overlay.replaceChildren(result);
         setupTargets();
         gaze.waitForDwellMove();
-        action(actions, 'drive-again', 'もういちど', 'again', () => { void startStage(6); });
-        action(actions, 'game-stages', 'あそびを えらぶ', 'grid', () => showMenu(lastMenuPage));
+        driveButton(actions, 'drive-again', 'もういちど', 'again', 'panel action', () => { void startStage(6); });
+        driveButton(actions, 'game-stages', 'あそびを えらぶ', 'grid', 'panel action', () => showMenu(lastMenuPage));
       });
     },
   });
-}
-
-function rewardFromCar({ left, top, width, height }, point, seconds) {
-  const kind = rollGem(3);
-  selections++;
-  recordSelection({
-    date: new Date().toISOString(), id: carButton.id, label: 'くるまを おいかける', mode: point.input,
-    seconds: Math.round(seconds * 100) / 100,
-    row: Math.floor(3 * point.y / innerHeight), column: Math.floor(3 * point.x / innerWidth),
-  });
-  sayInstruction(undefined, 'gem', gemKinds[kind].label + 'の ほうせき');
-  void collectGem(left + width / 2, top + height / 2, kind, showChaseRound, fast ? 280 : 850);
 }
 
 function showChaseRound() {
@@ -698,7 +815,7 @@ function showChaseRound() {
   overlay.replaceChildren(actions);
   setupTargets();
   gaze.waitForDwellMove();
-  action(actions, 'chase-next', 'つぎの みち', 'next', startChase);
+  action(actions, 'chase-next', 'つぎ', 'next', startChase);
   action(actions, 'game-stages', 'あそびを えらぶ', 'grid', () => showMenu(1));
 }
 

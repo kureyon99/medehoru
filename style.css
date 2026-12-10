@@ -294,6 +294,9 @@ button.panel:active { box-shadow: 0 3px 0 var(--shadow); }
   font-size: 14px;
   text-align: center;
 }
+@media (max-width: 600px) {
+  .sound-notice { top: auto; bottom: max(6px, env(safe-area-inset-bottom)); }
+}
 
 .talk-tile { container-type: inline-size; }
 .talk-tile .card-label {

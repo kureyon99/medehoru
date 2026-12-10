@@ -35,8 +35,15 @@
       </div>
       <div id="journey-map" class="panel" role="img" hidden></div>
       <div id="chase-meter" class="panel" hidden>
-        <span id="chase-meter-label">ついていく メーター</span>
-        <div class="chase-track" role="progressbar" aria-labelledby="chase-meter-label" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+        <div class="chase-meter-heading">
+          <span id="chase-meter-label">あと どれくらい</span>
+          <span id="chase-opponent"></span>
+        </div>
+        <div class="chase-track" role="progressbar" aria-labelledby="chase-meter-label" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+          <div class="chase-gap"></div>
+          <div class="chase-meter-car chase-meter-own" aria-hidden="true"></div>
+          <div class="chase-meter-car chase-meter-front" aria-hidden="true"></div>
+        </div>
       </div>
     </div>
     <div id="exit-slot"></div>
@@ -50,6 +57,7 @@
     </section>
     <button id="ore-target" type="button" aria-label="こうせきを ほる" hidden></button>
     <button id="car-target" type="button" aria-label="くるまを おいかける" hidden></button>
+    <div id="chase-callout" hidden></div>
     <div id="game-instruction" class="panel game-instruction" aria-live="polite" hidden></div>
     <div id="game-overlay" hidden></div>
   </main>

@@ -40,23 +40,52 @@
   "voice": "audio/g_search_clear.m4a"
  },
  "g_chase": {
-  "text": "くるまを めで おいかけよう",
+  "text": "まえの くるまを みると ちかづくよ",
   "voice": "audio/g_chase.m4a"
  },
  "g_chase_exit": {
-  "text": "トンネルの でぐちを みよう"
+  "text": "でぐちを みて まとう",
+  "voice": "audio/g_chase_exit.m4a"
  },
  "g_chase_tap": {
-  "text": "くるまを タップしよう"
+  "text": "まえの くるまを タップすると ちかづくよ",
+  "voice": "audio/g_chase_tap.m4a"
  },
  "g_chase_exit_tap": {
-  "text": "トンネルの でぐちを タップしよう"
+  "text": "でぐちを タップして まとう",
+  "voice": "audio/g_chase_exit_tap.m4a"
  },
  "g_chase_followed": {
-  "text": "ついていけたね"
+  "text": "みつけた！",
+  "voice": "audio/g_chase_followed.m4a"
+ },
+ "g_chase_wait_exit": {
+  "text": "でぐちで まとう",
+  "voice": "audio/g_chase_wait_exit.m4a"
+ },
+ "g_chase_waiting": {
+  "text": "まってるよ",
+  "voice": "audio/g_chase_waiting.m4a"
+ },
+ "g_chase_caught_sky": {
+  "text": "おいついた！ みずいろの ほうせき",
+  "voice": "audio/g_chase_caught_sky.m4a"
+ },
+ "g_chase_caught_sun": {
+  "text": "おいついた！ きいろの ほうせき",
+  "voice": "audio/g_chase_caught_sun.m4a"
+ },
+ "g_chase_caught_ember": {
+  "text": "おいついた！ あかの ほうせき",
+  "voice": "audio/g_chase_caught_ember.m4a"
+ },
+ "g_chase_caught_rainbow": {
+  "text": "おいついた！ にじいろの ほうせき",
+  "voice": "audio/g_chase_caught_rainbow.m4a"
  },
  "g_mine_clear": {
-  "text": "にじいろの ほうせきを みつけたよ"
+  "text": "にじいろの ほうせきを みつけたよ",
+  "voice": "audio/g_mine_clear.m4a"
  },
  "g_chase_clear": {
   "text": "ほうせきを ３こ もらったよ",
@@ -109,6 +138,26 @@
  "g_drive_school": {
   "text": "がっこうへ しゅっぱつ",
   "voice": "audio/g_drive_school.m4a"
+ },
+ "g_drive_crossroad": {
+  "text": "どっちへ いく？",
+  "voice": "audio/g_drive_crossroad.m4a"
+ },
+ "g_drive_left": {
+  "text": "ひだり",
+  "voice": "audio/g_drive_left.m4a"
+ },
+ "g_drive_right": {
+  "text": "みぎ",
+  "voice": "audio/g_drive_right.m4a"
+ },
+ "g_drive_straight": {
+  "text": "まっすぐ",
+  "voice": "audio/g_drive_straight.m4a"
+ },
+ "g_drive_home": {
+  "text": "しまに もどったよ",
+  "voice": "audio/g_drive_home.m4a"
  },
  "g_return_island": {
   "text": "しまに かえろう",

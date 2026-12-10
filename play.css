@@ -596,47 +596,77 @@ body:is([data-stage="1"], [data-stage="3"]) .exit-target {
 }
 body[data-stage="3"] .game-hud { flex: 0 1 615px; }
 body[data-stage="3"] .gem-total { grid-row: 3; }
+body[data-stage="3"] .game-instruction {
+  bottom: max(64px, calc(env(safe-area-inset-bottom) + 58px));
+  font-size: clamp(20px, min(3.8vh, 4vw), 36px);
+}
 #chase-meter {
   width: 100%;
   display: grid;
   gap: clamp(3px, .7vh, 7px);
   padding: clamp(5px, .9vh, 10px) clamp(8px, 1.25vw, 16px);
   border-radius: 13px;
-  font-size: clamp(15px, 1.9vw, 25px);
+  font-size: clamp(14px, 1.85vw, 24px);
   line-height: 1.18;
 }
+.chase-meter-heading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 2px 12px;
+}
+#chase-opponent { color: #644c35; font-size: .77em; }
 .chase-track {
-  height: clamp(16px, 3.2vh, 32px);
-  overflow: hidden;
+  --chase-car-width: clamp(37px, 5.8vw, 76px);
+  --chase-inset: calc(50% - var(--chase-car-width) / 2 - 6px);
+  position: relative;
+  height: clamp(32px, 5.8vh, 52px);
   border: 2px solid #745639;
-  border-radius: 7px;
-  background: #dac8a8;
+  border-radius: 9px;
+  background: #e8dac0;
 }
-.chase-track::before {
-  content: '';
-  display: block;
-  width: 100%;
-  height: 100%;
-  background: #f2a93b;
-  transform-origin: left;
-  transform: scaleX(var(--chase-progress, 0));
+.chase-gap {
+  position: absolute;
+  inset: 24% calc(var(--chase-car-width) / 2 + 6px);
+  border-radius: 30px;
+  background: #c88b3d;
+  transform: scaleX(var(--chase-gap, 1));
 }
+.chase-meter-car {
+  position: absolute;
+  top: 50%;
+  width: var(--chase-car-width);
+  transform: translate(-50%, -53%);
+}
+.chase-meter-car svg { display: block; width: 100%; }
+.chase-meter-own { left: calc(50% - var(--chase-car-width) * .44 - (var(--chase-inset) - var(--chase-car-width) * .44) * var(--chase-gap, 1)); }
+.chase-meter-front { left: calc(50% + var(--chase-car-width) * .44 + (var(--chase-inset) - var(--chase-car-width) * .44) * var(--chase-gap, 1)); }
 .chase-drawing { background: #efe4cf; }
 body[data-chase-phase="lookout"] #car-target {
-  border: 4px solid #815b36;
-  border-radius: 17px;
-  box-shadow: inset 0 0 0 3px #fff1cc, 0 0 0 2px #fff1cc;
+  border: 3px dashed #947044;
+  border-radius: 20px;
 }
-body[data-chase-phase="lookout"] #car-target::after {
-  content: 'でぐち';
-  position: absolute;
-  inset: auto 0 0;
-  padding: 3px 6px;
+#chase-callout {
+  position: fixed;
+  z-index: 4;
+  pointer-events: none;
+  transform: translate(-50%, calc(-50% - min(9.4vw, 9.4vh)));
+  padding: 4px 10px;
   background: #f8e8c4;
-  border-radius: 0 0 11px 11px;
+  border: 2px solid #745639;
+  border-radius: 10px;
   color: var(--ink);
-  font-size: clamp(16px, 2.6vw, 27px);
+  font-size: clamp(16px, 2.3vw, 25px);
+  white-space: nowrap;
 }
+.chase-prize {
+  position: absolute;
+  width: clamp(49px, 10vmin, 92px);
+  transform: translate(-50%, -50%);
+  opacity: 0;
+}
+.chase-prize svg { display: block; width: 100%; height: auto; }
 #game-overlay.activity-result { background: none; place-items: end center; pointer-events: none; }
 #game-overlay.activity-result .game-result { width: min(100%, 750px); padding: clamp(10px, 1.5vh, 16px); gap: 8px; }
 .activity-result .game-result > .icon { display: none; }
@@ -644,12 +674,19 @@ body[data-chase-phase="lookout"] #car-target::after {
 .activity-result .game-result p { font-size: clamp(14px, 2.1vh, 24px); }
 .activity-result .game-result-actions .action { pointer-events: auto; min-height: clamp(95px, 14vh, 130px); }
 .activity-result .car-scene-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+body[data-stage="3"] .activity-result .game-result-actions .action,
+#drive-finish .action { flex-direction: column; white-space: nowrap; }
+body[data-stage="3"] #game-overlay.activity-result { padding-bottom: max(64px, calc(env(safe-area-inset-bottom) + 58px)); }
 
 @media (max-width: 600px) {
   body:is([data-stage="1"], [data-stage="3"]) .exit-target { padding-inline: 5px; gap: .25em; }
   body:is([data-stage="1"], [data-stage="3"]) .game-round { gap: 6px; }
   body:is([data-stage="1"], [data-stage="3"]) .gem-counter .icon { width: clamp(15px, 4vw, 24px); }
   .activity-result .game-result-actions .action { font-size: clamp(16px, 4.3vw, 24px); padding: 5px; }
+  body[data-stage="3"] .game-instruction {
+    font-size: clamp(12px, 3.6vw, 17px);
+    white-space: nowrap;
+  }
 }
 
 body[data-stage="6"] .game-top { gap: clamp(8px, 2vw, 22px); }
@@ -675,8 +712,8 @@ body[data-stage="6"] .exit-target {
   background: #faf0da;
 }
 .drive-steps { display: grid; grid-template-columns: repeat(5, 1fr); gap: .24em; margin-top: .38em; }
-.drive-steps span { height: .45em; border: 1px solid #786748; border-radius: 3px; background: #ded4bd; }
-.drive-steps [data-passed] { background: #73a898; border-color: #476e62; }
+.drive-steps span { height: max(14px, .65em); border: 1px solid #8c7455; border-radius: 3px; background: #e8d4ac; }
+.drive-steps [data-passed] { background: #52816a; border-color: #375c49; }
 .drive-drawing { background: #efe4cf; }
 #drive-cockpit { position: fixed; pointer-events: none; z-index: 1; inset: auto 0 0; height: clamp(132px, 27vh, 270px); }
 .drive-bonnet { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -691,10 +728,15 @@ body[data-stage="6"] .exit-target {
 }
 
 #game-overlay:is(.drive-crossroad, .drive-finished) { pointer-events: none; background: none; padding: 0; }
-#drive-directions { position: absolute; inset: 0; }
+#drive-directions {
+  --drive-card-size: clamp(108px, 26vmin, 245px);
+  --drive-straight-top: clamp(70px, calc(50% - 126px - var(--drive-card-size)), 172px);
+  position: absolute;
+  inset: 0;
+}
 #drive-prompt {
   position: absolute;
-  top: clamp(126px, 17vh, 178px);
+  bottom: calc(100% - var(--drive-straight-top) + 9px);
   left: 50%;
   transform: translateX(-50%);
   white-space: nowrap;
@@ -702,13 +744,14 @@ body[data-stage="6"] .exit-target {
   margin: 0;
   padding: .19em .62em .23em;
   border-radius: 11px;
-  font-size: clamp(20px, min(4.2vw, 4.6vh), 38px);
+  font-size: clamp(20px, min(4.2vw, 4.6vh), 32px);
+  line-height: 1.16;
 }
 #drive-directions .game-choice {
   position: absolute;
   pointer-events: auto;
-  width: clamp(104px, 26vmin, 245px);
-  height: clamp(108px, 26vmin, 245px);
+  width: var(--drive-card-size);
+  height: var(--drive-card-size);
   justify-content: center;
   gap: clamp(3px, 1vh, 9px);
   padding: 5px 3px;
@@ -716,22 +759,19 @@ body[data-stage="6"] .exit-target {
   line-height: 1.12;
 }
 #drive-directions .game-choice .icon { width: min(51%, 112px); max-height: 46%; }
-#drive-directions small { font-size: clamp(12px, 2.1vmin, 19px); line-height: 1.17; text-wrap: balance; }
+#drive-directions small { font-size: clamp(20px, 2.5vmin, 24px); line-height: 1.15; text-wrap: balance; }
 #drive-left { top: 45%; left: max(var(--pad), 4vw); background: #e3eee6; }
 #drive-right { top: 45%; right: max(var(--pad), 4vw); background: #ebefd9; }
-#drive-straight { top: max(195px, 27%); left: 50%; translate: -50% 0; background: #f7e7cb; }
+#drive-straight { top: var(--drive-straight-top); left: 50%; translate: -50% 0; background: #f7e7cb; }
 
-#drive-finish {
-  position: absolute;
-  top: clamp(151px, 30vh, 360px);
-  left: 50%;
-  transform: translateX(-50%);
-  width: min(calc(100% - 2 * var(--pad)), 650px);
-  display: grid;
-  justify-items: center;
-  gap: clamp(18px, 6vh, 58px);
-}
+#drive-finish { position: absolute; inset: 0; }
 .drive-prize {
+  position: absolute;
+  top: 43%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: max-content;
+  max-width: calc(100% - 2 * var(--pad));
   display: flex;
   align-items: center;
   gap: .55em;
@@ -741,26 +781,42 @@ body[data-stage="6"] .exit-target {
 .drive-prize .icon { width: 1.7em; height: 1.7em; }
 .drive-prize h2 { font-size: 1em; line-height: 1.2; }
 .drive-prize p { font-size: .63em; }
-#drive-finish .game-result-actions { gap: max(25px, var(--gap)); }
+#drive-finish .game-result-actions {
+  position: absolute;
+  bottom: max(64px, calc(env(safe-area-inset-bottom) + 58px));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(calc(100% - 2 * var(--pad)), 800px);
+  gap: max(25px, var(--gap));
+}
 #drive-finish .action {
   pointer-events: auto;
   min-height: clamp(94px, 18vh, 154px);
   padding: 5px;
-  font-size: clamp(17px, 3vmin, 31px);
+  font-size: clamp(17px, 4.6vw, 40px);
 }
+body:is([data-stage="3"], [data-stage="6"]) .sound-notice { top: auto; bottom: max(6px, env(safe-area-inset-bottom)); }
 
 @media (orientation: portrait) {
   #stage-menu[data-page="3"] .game-choices { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 600px) and (orientation: portrait) {
-  #drive-finish { top: 32%; }
+  #drive-directions {
+    --drive-card-size: clamp(110px, 32vw, 144px);
+    --drive-straight-top: clamp(173px, 21vh, 218px);
+  }
+  #drive-prompt { top: calc(var(--drive-straight-top) - 49px); right: var(--pad); bottom: auto; left: auto; transform: none; }
+  #drive-directions :is(#drive-left, #drive-right) { top: calc(50% + 126px); }
+  #drive-directions .game-choice { gap: 3px; }
+  #drive-directions .game-choice .icon { max-height: 29%; }
   .drive-controls { width: 282px; }
   #drive-cockpit { height: clamp(144px, 24vh, 196px); }
   .drive-bonnet { width: 125%; left: -12.5%; }
 }
 @media (max-height: 540px) and (orientation: landscape) {
-  #drive-prompt { top: 8%; }
-  #drive-straight { top: 22%; }
+  #drive-directions { --drive-straight-top: 12px; }
+  #drive-prompt { top: 12px; left: calc(50% - var(--drive-card-size) / 2 - 12px); bottom: auto; transform: translateX(-100%); }
   #drive-cockpit { height: 29vh; }
-  #drive-finish { top: 21%; }
+  #drive-finish .action { min-height: 78px; font-size: clamp(18px, 6vh, 32px); }
+  #drive-finish .game-result-actions { bottom: max(48px, calc(env(safe-area-inset-bottom) + 42px)); }
 }

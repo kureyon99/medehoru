@@ -12,7 +12,6 @@ export const gemKinds = [
 const chances = {
   1: [84, 14, 2],
   2: [68, 26, 6],
-  3: [76, 20, 4],
 };
 
 export function rollGem(stage, chance = Math.random()) {
