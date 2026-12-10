@@ -27,6 +27,12 @@
         <div id="gem-counter" class="panel gem-counter" role="status" aria-label="ほうせき 0 / 3"></div>
       </div>
       <p id="gem-total" class="panel gem-total"></p>
+      <div id="drive-hud" class="panel" hidden>
+        <span id="drive-scenery"></span>
+        <div class="drive-steps" role="progressbar" aria-label="えらんだ わかれみち" aria-valuemin="0" aria-valuemax="5" aria-valuenow="0">
+          <span></span><span></span><span></span><span></span><span></span>
+        </div>
+      </div>
       <div id="journey-map" class="panel" role="img" hidden></div>
       <div id="chase-meter" class="panel" hidden>
         <span id="chase-meter-label">ついていく メーター</span>
@@ -36,6 +42,7 @@
     <div id="exit-slot"></div>
   </header>
   <main aria-label="あそぶ">
+    <div id="drive-cockpit" aria-hidden="true" hidden></div>
     <section id="stage-menu" aria-labelledby="stage-heading" hidden>
       <h1 id="stage-heading">あそびを えらぶ</h1>
       <div class="game-choices"></div>

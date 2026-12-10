@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { islandBuildings } from './island-buildings.js';
+import { islandDriveRoads } from './island-drive-route.js';
 import { addIslandLand } from './world.js';
 
 const ROAD_Y = 1.5;
@@ -209,17 +210,49 @@ const isTown = (x, z) => x >= 28 && z >= -27 && z <= 13;
 const isSchool = (x, z) => x >= 27 && z >= 14 && z <= 39;
 const TUNNEL_CEILING = 5.3;
 
-function makeTerrain(surfaces, details, chase) {
+function driveRoadLayout() {
+  const paved = new Set(road);
+  const stripes = new Map(centerLine);
+  for (const waypoints of islandDriveRoads) {
+    const points = unitSteps(waypoints);
+    points.forEach(({ x, z }, i) => {
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dz = -1; dz <= 1; dz++) paved.add(key(x + dx, z + dz));
+      }
+      const before = points[i - 1];
+      const after = points[i + 1];
+      if (before && after && (i % 5 < 2)) {
+        if (before.z === after.z) stripes.set(key(x, z), 'x');
+        if (before.x === after.x) stripes.set(key(x, z), 'z');
+      }
+    });
+    for (const [x, z] of waypoints.slice(1, -1)) {
+      // 曲がり角は、車の前後が内側の地面にかからないよう広げる。
+      for (let dx = -2; dx <= 2; dx++) {
+        for (let dz = -2; dz <= 2; dz++) {
+          paved.add(key(x + dx, z + dz));
+          stripes.delete(key(x + dx, z + dz));
+        }
+      }
+    }
+  }
+  return { paved, stripes };
+}
+
+function makeTerrain(surfaces, details, chase, driveLayout) {
+  const { paved: roads, stripes } = driveLayout ?? { paved: road, stripes: centerLine };
   const cells = new Map();
   const [left, right, north, south] = chase ? [-53, 38, -21, 34] : [-bounds.x, bounds.x, -bounds.z, bounds.z];
   for (let x = left; x <= right; x++) {
     for (let z = north; z <= south; z++) {
       if (!onPlinth(x, z) || island(x, z)) continue;
       const id = key(x, z);
-      const paved = road.has(id);
+      const paved = roads.has(id);
       if (!landAt(x, z)) {
         const shallowEdge = adjacent.some(([dx, dz]) => landAt(x + dx, z + dz) || island(x + dx, z + dz));
-        cells.set(id, { y: WATER_Y, colors: shallowEdge ? shallow : water, water: true });
+        const islandBridge = Math.abs(z - 6) <= 1 && Math.abs(x) <= 18;
+        cells.set(id, { y: WATER_Y, colors: shallowEdge ? shallow : water, water: true,
+          deck: !!driveLayout && paved && !islandBridge });
         continue;
       }
       const ridge = ridgeHeight(x, z);
@@ -249,8 +282,12 @@ function makeTerrain(surfaces, details, chase) {
       const id = key(x, z);
       const cell = cells.get(id);
       if (!cell) continue;
-      const { y, colors, tunnel } = cell;
+      const { y, colors, tunnel, deck } = cell;
       top(x, y, z, pick(colors, x, z), true);
+      if (deck) {
+        top(x, ROAD_Y, z, pick(asphalt, x, z), true);
+        if (x % 5 === 0 && z % 3 === 0) details.add(x, .02, z, .52, 2.87, .52, '#a2947e');
+      }
       if (tunnel) {
         top(x, ROAD_Y, z, pick(asphalt, x, z));
         top(x, TUNNEL_CEILING, z, '#75776b', false, true);
@@ -258,6 +295,11 @@ function makeTerrain(surfaces, details, chase) {
       for (const [dx, dz, rotation] of edges) {
         if (island(x + dx, z + dz)) continue;
         const neighbor = cells.get(key(x + dx, z + dz));
+        if (deck && !neighbor?.deck && !roads.has(key(x + dx, z + dz))) {
+          details.add(x + dx * .5, 1.34, z + dz * .5, 1, .32, .16, '#ad9272', 'solid', true, 0, rotation);
+          details.add(x + dx * .5, 2.04, z + dz * .5, 1, .14, .16, '#b2875c', 'solid', true, 0, rotation);
+          if ((x + z) % 2 === 0) details.add(x + dx * .5, 1.78, z + dz * .5, .14, .60, .14, '#80674b');
+        }
         const bottom = Math.max(neighbor?.y ?? BED_Y, tunnel ? TUNNEL_CEILING : BED_Y);
         const wall = (from, to, tint) => {
           if (to <= from) return;
@@ -271,7 +313,7 @@ function makeTerrain(surfaces, details, chase) {
           wall(bottom, y - 1.5, '#aa8b61');
           wall(Math.max(bottom, y - 1.5), y, pick(sand, x, z));
         } else {
-          const turf = road.has(id) || colors === stone ? 0 : 0.28;
+          const turf = roads.has(id) || colors === stone ? 0 : 0.28;
           wall(bottom, y - turf, pick(y >= 4.5 ? stone : soil, z, x));
           wall(Math.max(bottom, y - turf), y, pick(grass, x, z));
         }
@@ -294,7 +336,7 @@ function makeTerrain(surfaces, details, chase) {
       details.add(x + offset, 0.12, z, 0.85, 2.34, 2.8, '#9e9481');
     }
   }
-  for (const [id, axis] of centerLine) {
+  for (const [id, axis] of stripes) {
     const x = Math.floor(id / 128) - 64;
     const z = id % 128 - 64;
     if (island(x, z)) continue;
@@ -310,6 +352,7 @@ function makeTerrain(surfaces, details, chase) {
   ground.blocksSight = (x, y, z) => {
     const cell = cellAt(x, z);
     if (!cell) return y < (island(Math.round(x), Math.round(z)) ? ROAD_Y : WATER_Y);
+    if (cell.deck) return y < ROAD_Y && y > ROAD_Y - .32;
     if (cell.tunnel && y < TUNNEL_CEILING - 0.12) return y < ROAD_Y;
     return y < cell.y + 0.12;
   };
@@ -337,7 +380,7 @@ function fence(put, x, y, z, length, axis, color = '#ad8051') {
   }
 }
 
-function buildMountain(put, ground) {
+function buildMountain(put, ground, driveRoads) {
   for (const x of [-41.63, -24.37]) {
     for (const z of [4.28, 7.72]) {
       put(x, ROAD_Y, z, 0.28, 4.1, 0.55, '#afa08a');
@@ -349,9 +392,9 @@ function buildMountain(put, ground) {
   for (const x of [-39, -34, -29]) {
     put(x, TUNNEL_CEILING - 0.11, 6, 0.8, 0.11, 0.27, '#e5bf85', 'window', false);
   }
-  for (const [x, z] of [[-50, -17], [-50, -8], [-48, -26], [-44, -24], [-40, -14],
+  for (const [x, z] of [[-50, -17], [-50, -8], [-48, -26], driveRoads ? [-43, -22] : [-44, -24], [-40, -14],
     [-42, -5], [-40, -17], [-38, -19], [-36, 0], [-27, -15], [-25, -6], [-22, -11], [-28, 3], [-52, 2]]) {
-    tree(put, x, ground(x, z), z, 2.35 + noise(x, z), true);
+    if (!driveRoads?.has(key(x, z))) tree(put, x, ground(x, z), z, 2.35 + noise(x, z), true);
   }
   const y = ground(-32, -8);
   put(-32.5, y, -8, 5.7, 0.47, 4.5, '#ae8b64');
@@ -404,7 +447,7 @@ function crossing(put, x, z) {
   }
 }
 
-function buildTown(put) {
+function buildTown(put, drive) {
   const buildings = [
     [31, -8, 5, 6, 8.5, '#9b896c', '#547985'],
     [36.5, -6, 4.1, 5, 5.2, '#ba7e61', '#995f47'],
@@ -414,7 +457,7 @@ function buildTown(put) {
     [50.3, -16, 5.3, 5.6, 13.8, '#739298', '#4f6b72'],
     [48.4, -24.7, 5.8, 5.3, 8.3, '#af7965', '#845b4b'],
     [48, 5.9, 6, 5, 4.8, '#cbb183', '#9c7856'],
-    [37.5, 10.4, 5.9, 5.1, 4.6, '#8c9b76', '#60755e'],
+    [drive ? 36.7 : 37.5, drive ? 10.2 : 10.4, 5.9, 5.1, 4.6, '#8c9b76', '#60755e'],
     [29.2, 0.2, 4.6, 5, 4.1, '#b88368', '#825b47'],
   ];
   const y = ROAD_Y;
@@ -458,7 +501,7 @@ function buildTown(put) {
   }
 }
 
-function buildSchool(put, journey) {
+function buildSchool(put, journey, driveRoads) {
   const y = ROAD_Y;
   const x = 41;
   const z = 20;
@@ -512,16 +555,16 @@ function buildSchool(put, journey) {
     put(x, y + 1.63, 27.15, 0.78, 0.18, 0.78, '#e1c797');
   }
   for (const [plantX, plantZ] of [[31, 19], [33, 22], [50, 19], [50, 24], [29, 35]]) {
-    tree(put, plantX, y, plantZ, 2.55);
+    if (!driveRoads?.has(key(plantX, plantZ))) tree(put, plantX, y, plantZ, 2.55);
   }
   fence(put, 41, y, 39.17, 18, 'x');
   fence(put, 32, y, 35.6, 7.12, 'z');
   fence(put, 50, y, 35.6, 7.12, 'z');
 }
 
-function buildCoast(put) {
+function buildCoast(put, drive) {
   const x = -49;
-  const z = 24;
+  const z = drive ? 25.25 : 24;
   const y = ROAD_Y;
   put(x, y, z, 3.6, 0.4, 3.6, '#b2a186');
   for (let layer = 0; layer < 6; layer++) {
@@ -553,6 +596,50 @@ function buildCoast(put) {
     put(px, y, pz, 0.7, 0.14, 0.66, '#c4a775');
     for (const [dx, dz, h] of [[-0.16, 0.06, 0.46], [0.16, -0.13, 0.57], [0.1, 0.17, 0.35]]) {
       put(px + dx, y + 0.12, pz + dz, 0.11, h, 0.12, '#9ba365');
+    }
+  }
+}
+
+function buildDriveScenery(put, ground) {
+  // 島の出入り口。帰ってきたときも、同じ木のゲートが見える。
+  for (const z of [4.25, 7.75]) {
+    put(-4.25, 1.5, z, .46, .3, .5, '#a49a7b');
+    put(-4.25, 1.8, z, .28, 2.63, .29, '#9c704b');
+  }
+  put(-4.25, 4.33, 6, .48, .38, 4.14, '#a77749');
+  put(-4.25, 4.71, 6, .63, .14, 4.38, '#d1a06b');
+  for (let i = 0; i < 7; i++) {
+    put(-4.25, 4.4, 4.9 + i * .36, .49, .21, .34, i % 2 ? '#d9b679' : '#7e9c73');
+  }
+
+  for (const x of [-38, -34, -30, -26.6]) {
+    for (const side of [-1, 1]) {
+      const z = 6 + side * 1.43;
+      put(x, 3.38, z, .72, .31, .18, '#6a6251', 'plain', false);
+      put(x, 3.43, z - side * .055, .52, .18, .16, '#e5bd80', 'window', false);
+      put(x - .35, 1.78, z, 1.04, .1, .08, '#c8a777', 'plain', false);
+    }
+  }
+
+  // 海辺は低い柵と帆、草原の道は道しるべで、曲がった先の違いが分かる。
+  for (const [x, z, width, tint] of [[-38, 30.85, 7, '#c39361'], [-19, 30.85, 6, '#c39361'],
+    [-8, 36.75, 6, '#bc926b'], [7, 36.75, 6, '#bc926b'], [-4, 20.35, 5, '#b09867']]) {
+    fence(put, x, ground(x, z), z, width, 'x', tint);
+  }
+  for (const [x, z, tint] of [[-35.5, 25.6, '#af6553'], [3.6, 24.5, '#e6bf79'], [23.8, -31, '#80a6a6']]) {
+    const y = ground(x, z);
+    put(x, y, z, .42, .24, .42, '#a79374');
+    put(x, y + .24, z, .14, 2.24, .14, '#795c45');
+    put(x + .42, y + 1.61, z, .8, .53, .12, tint);
+    put(x + .27, y + 1.70, z, .08, .35, .13, '#f1daab');
+  }
+  for (const [x, z, tint] of [[-53, 36, '#b57758'], [-4, 42, '#6e8d8a']]) {
+    put(x, WATER_Y + .08, z, 2.7, .44, .95, tint, 'solid', false);
+    put(x + .04, WATER_Y + .52, z, 2.52, .11, .86, '#ddbd92', 'solid', false);
+    put(x, WATER_Y + .56, z, .10, 2.94, .10, '#9a7956', 'plain', false);
+    for (let i = 0; i < 5; i++) {
+      const width = 1.58 - i * .29;
+      put(x + width / 2, WATER_Y + .91 + i * .41, z, width, .41, .08, '#ede0ba', 'solid', false);
     }
   }
 }
@@ -608,7 +695,7 @@ function movingCoast(scene, cube, materials) {
   };
 }
 
-export function createBigWorld(renderer, { evening = false, coastOnly = false, journey = false, buildings = [], chase = false } = {}) {
+export function createBigWorld(renderer, { evening = false, coastOnly = false, journey = false, buildings = [], chase = false, drive = false } = {}) {
   renderer.setPixelRatio(Math.min(globalThis.devicePixelRatio || 1, 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -620,7 +707,7 @@ export function createBigWorld(renderer, { evening = false, coastOnly = false, j
   const scene = new THREE.Scene();
   const cream = evening ? '#e9d8bd' : BACKGROUND;
   scene.background = new THREE.Color(cream);
-  scene.fog = new THREE.Fog(cream, chase ? 36 : 169, chase ? 64 : 254);
+  scene.fog = new THREE.Fog(cream, drive ? 26 : chase ? 36 : 169, drive ? 68 : chase ? 64 : 254);
   scene.add(new THREE.HemisphereLight(evening ? '#f4e5d6' : '#ffefd7', '#8b7966', evening ? 0.95 : 1.65));
   const sun = new THREE.DirectionalLight(evening ? '#ffca97' : '#fff1d8', evening ? 1.65 : 2.15);
   sun.position.set(-63, 86, 45);
@@ -641,12 +728,13 @@ export function createBigWorld(renderer, { evening = false, coastOnly = false, j
     plain: new THREE.MeshStandardMaterial({ roughness: 0.8 }),
     window: new THREE.MeshStandardMaterial({
       color: evening ? '#ffe4ac' : '#ffffff', roughness: 0.77,
-      emissive: evening ? '#d29b59' : '#000000', emissiveIntensity: evening ? 0.55 : 0,
+      emissive: evening || drive ? '#d29b59' : '#000000', emissiveIntensity: evening ? 0.55 : drive ? .12 : 0,
     }),
   };
   const terrainPaint = new THREE.MeshStandardMaterial({ map, roughness: 0.88, shadowSide: THREE.FrontSide });
   const surfaces = batches(scene, plane, { solid: terrainPaint });
   const details = batches(scene, cube, materials);
+  const driveLayout = drive ? driveRoadLayout() : undefined;
   const scenery = new Map();
   const put = (x, y, z, w, h, d, tint, material, casts) => {
     details.add(x, y + h / 2, z, w, h, d, tint, material, casts);
@@ -662,7 +750,7 @@ export function createBigWorld(renderer, { evening = false, coastOnly = false, j
       }
     }
   };
-  const ground = makeTerrain(surfaces, details, chase);
+  const ground = makeTerrain(surfaces, details, chase, driveLayout);
   const terrainBlocks = ground.blocksSight;
   ground.blocksSight = (x, y, z) => terrainBlocks(x, y, z) ||
     !!scenery.get(key(Math.round(x), Math.round(z)))?.some((box) =>
@@ -672,16 +760,17 @@ export function createBigWorld(renderer, { evening = false, coastOnly = false, j
     if (!buildings.includes(id)) continue;
     for (const [x, y, z, w, h, d, tint] of blocks) put(sx + x, sy + y, sz + z, w, h, d, tint);
   }
-  buildMountain(put, ground);
-  buildCoast(put);
+  buildMountain(put, ground, driveLayout?.paved);
+  buildCoast(put, drive);
+  if (drive) buildDriveScenery(put, ground);
   if (!coastOnly) {
-    buildTown(put);
-    buildSchool(put, journey);
+    buildTown(put, drive);
+    buildSchool(put, journey, driveLayout?.paved);
   }
   for (const [x, z] of [[-15, -25], [-11, -26], [-8, -21], [-5, -23], [-2, -19], [13, -24], [17, -26],
-    [21, -21], [17, -19], [20, -12], [24, -13], [24, -8], [20, 16], [20, 21], [17, 27], [19, 32],
+    [21, -21], [17, -19], [20, -12], [24, -13], [24, -8], [20, 16], [20, 21], [17, 27], drive ? [17, 33] : [19, 32],
     [10, 22], [11, 25], [5, 32], [2, 26], [-8, 23], [-12, 20], [-16, 25], [-18, 18], [-27, 14], [-31, 16]]) {
-    if (!road.has(key(x, z))) tree(put, x, ground(x, z), z, 2.3 + noise(x, z) * 1.15);
+    if (!(driveLayout?.paved ?? road).has(key(x, z))) tree(put, x, ground(x, z), z, 2.3 + noise(x, z) * 1.15);
   }
   surfaces.finish();
   details.finish();
@@ -700,8 +789,8 @@ export function createBigWorld(renderer, { evening = false, coastOnly = false, j
   function render(camera, now = performance.now()) {
     const delta = now - previous;
     previous = now;
-    if (++frames > 12 && sun.shadow.mapSize.x > 1024 && delta > 0 && delta < 180) {
-      total += delta;
+    if (++frames > 12 && sun.shadow.mapSize.x > 1024 && delta > 0 && delta < (drive ? 500 : 180)) {
+      total += drive ? Math.min(delta, 65) : delta;
       if (++count === 32) {
         if (total / count > 25) {
           sun.shadow.map?.dispose();

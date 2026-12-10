@@ -195,7 +195,7 @@ function openZoom(win, point, { needMove = false } = {}) {
   document.body.append(backdrop);
   const hint = document.createElement('p');
   hint.className = 'moji-zoom-hint';
-  hint.textContent = needMove ? 'えらぶ もじを みてね　／　そとを みると もどる' : 'そとを みると もどる';
+  hint.textContent = needMove ? 'えらぶ もじを みてね　／　うえを みると もどる' : 'うえの もじを みると もどる';
   hint.style.top = panelTop + height + 10 + 'px';
   backdrop.append(hint);
 
@@ -233,6 +233,7 @@ function openZoom(win, point, { needMove = false } = {}) {
         id: el.id,
         el,
         ring: false,
+        dwellMagnet: false, // 大きくした文字は、文字の中を見ているときだけ（すき間や下の案内では選ばない）
         label: 'もじ：' + label.text,
         effect: 'select',
         enabled: () => !paused,
@@ -246,8 +247,12 @@ function openZoom(win, point, { needMove = false } = {}) {
   // 目を動かすまで、どの文字もためない。動かす距離は文字の大きさに合わせる（見ていた文字は size*0.45 以上はなれている）
   if (needMove) gaze.waitForDwellMove(Math.min(60, size * 0.4));
   backdrop.addEventListener('click', (event) => {
-    // 文字のすぐ近く（24px）のタップは、文字を選ぶほうにまかせる
-    if (inside({ x: event.clientX, y: event.clientY }, zoom.rect, 24)) return;
+    // 大きくした文字の「中」のタップだけ、文字を選ぶほうにまかせる（外は近くでも選ばない）
+    const point = { x: event.clientX, y: event.clientY };
+    if (zoom.items.some(({ cell, el }) => cell.key && inside(point, el.getBoundingClientRect(), 0))) return;
+    // 外のタップは「もどる」だけ。同じタップが下の「よむ」「もどる」などに届かないように止める（2026-12-10 実機で起きた）
+    event.stopPropagation();
+    event.preventDefault();
     closeZoom();
   });
 }
@@ -534,7 +539,9 @@ function tick(now) {
   if (zoom) {
     // 大きくした所の外を見つづけたら、元にもどる
     // 見つめモードのときだけ「外を見たら もどる」。タップだけのときは、外をタップしたら もどる
-    const away = gaze.mode === 'dwell' && (!p || p.edge || !inside(p, zoom.rect, 30));
+    // もどるのは「上の文字の欄を見たとき」か「画面の外を見たとき」だけ。下の帯や左右では もどらない
+    // （下を見て もどると、出てきた「よむ」「もどる」がそのまま選ばれてしまうため 2026-12-10）
+    const away = gaze.mode === 'dwell' && (!p || p.edge || p.y < zoom.rect.top - 10);
     zoom.outsideFor = away && now - zoom.openedAt > 350 ? zoom.outsideFor + dt : 0;
     if (zoom.outsideFor >= CLOSE_AFTER_MS) closeZoom();
     return;

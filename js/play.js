@@ -18,6 +18,7 @@ const stages = [
   { label: 'おいかける', symbol: 'car', start: 'g_chase', clear: 'g_chase_clear', goal: 3 },
   { label: 'えらぶ', symbol: 'garage', start: 'g_shape', clear: 'g_build_clear' },
   { label: 'いきさき', symbol: 'map', start: 'g_travel' },
+  { label: 'ドライブ', symbol: 'wheel' },
 ];
 const settings = getSettings();
 const pageOptions = new URLSearchParams(location.search);
@@ -38,6 +39,10 @@ const gemTotal = document.querySelector('#gem-total');
 const journeyMap = document.querySelector('#journey-map');
 const chaseMeter = document.querySelector('#chase-meter');
 const chaseBar = chaseMeter.querySelector('[role=progressbar]');
+const driveHud = document.querySelector('#drive-hud');
+const driveScenery = document.querySelector('#drive-scenery');
+const driveSteps = driveHud.querySelector('.drive-steps');
+const driveCockpit = document.querySelector('#drive-cockpit');
 const instruction = document.querySelector('#game-instruction');
 const oreButton = document.querySelector('#ore-target');
 const carButton = document.querySelector('#car-target');
@@ -52,6 +57,7 @@ let world;
 let mine;
 let chase;
 let chaseCourses;
+let drive;
 let studio;
 let currentPlace;
 let planJourney;
@@ -90,6 +96,8 @@ function cleanScene() {
   studio = undefined;
   chase?.destroy();
   chase = undefined;
+  drive?.destroy();
+  drive = undefined;
   world?.destroy();
   world = undefined;
   mine = undefined;
@@ -98,6 +106,10 @@ function cleanScene() {
   delete document.body.dataset.minePhase;
   delete document.body.dataset.mineLayer;
   delete document.body.dataset.chasePhase;
+  delete document.body.dataset.drivePhase;
+  delete document.body.dataset.driveView;
+  driveHud.hidden = driveCockpit.hidden = true;
+  driveCockpit.replaceChildren();
   for (const name of ['carPhase', 'journeyPhase', 'islandPhase', 'from', 'to']) delete overlay.dataset[name];
   journeyMap.hidden = chaseMeter.hidden = true;
   stageName.hidden = false;
@@ -223,7 +235,12 @@ async function startStage(number, continueSession = false) {
   gems();
   gaze.waitForDwellMove();
   setupTargets(false);
-  sayLine(number === 3 && settings.input === 'tap' ? 'g_chase_tap' : currentStage().start);
+  if (currentStage().start) sayLine(number === 3 && settings.input === 'tap' ? 'g_chase_tap' : currentStage().start);
+
+  if (number === 6) {
+    await startDrive(scene);
+    return;
+  }
 
   if (number === 4 || number === 5) {
     const { createCarStudio } = await import('./car-studio.js');
@@ -573,6 +590,89 @@ function startChase() {
       }
     },
     reward: rewardFromCar,
+  });
+}
+
+async function startDrive(scene) {
+  const [{ createIslandDrive, createDriveCockpit, driveDirections }, { createIslandDriveSvg }] = await Promise.all([
+    import('./island-drive.js'), import('./island-drive-svg.js'),
+  ]);
+  if (scene !== sceneId) return;
+  const seat = settings.driveView === 'seat';
+  const view = import('./island-drive-world.js').then((module) => module.createIslandDriveWorld);
+  const mounted = await mountActivity(view, createIslandDriveSvg, () => drive?.redraw(), { design: draft, seat, reducedMotion });
+  if (!mounted || scene !== sceneId) return;
+  const setSpeed = seat ? createDriveCockpit(driveCockpit, draft) : null;
+  driveCockpit.hidden = !seat;
+  driveHud.hidden = false;
+  document.body.dataset.driveView = settings.driveView;
+
+  drive = createIslandDrive({ fast, reducedMotion, seat,
+    draw(state, now) {
+      world.render(state, now);
+      setSpeed?.(state.speed);
+    },
+    driving(leg, destination) {
+      overlay.hidden = true;
+      overlay.replaceChildren();
+      document.body.dataset.drivePhase = 'road';
+      driveScenery.textContent = destination;
+      driveSteps.setAttribute('aria-valuenow', leg);
+      [...driveSteps.children].forEach((step, i) => step.toggleAttribute('data-passed', i < leg));
+      setupTargets(false);
+      gaze.waitForDwellMove();
+    },
+    stop(branches, take) {
+      atBreak(() => {
+        document.body.dataset.drivePhase = 'crossroad';
+        overlay.hidden = false;
+        overlay.className = 'drive-crossroad';
+        const section = document.createElement('section');
+        section.id = 'drive-directions';
+        section.setAttribute('aria-labelledby', 'drive-prompt');
+        const prompt = document.createElement('h2');
+        prompt.id = 'drive-prompt';
+        prompt.className = 'panel';
+        prompt.textContent = 'どっちへ いく？';
+        section.append(prompt);
+        overlay.replaceChildren(section);
+        setupTargets();
+        gaze.waitForDwellMove();
+        for (const [id, { name }] of Object.entries(branches)) {
+          const { label, symbol } = driveDirections[id];
+          const card = choice(section, 'drive-' + id, label, symbol, () => take(id));
+          const caption = document.createElement('small');
+          caption.textContent = name;
+          card.append(caption);
+        }
+      });
+    },
+    reward() {
+      document.body.dataset.drivePhase = 'celebration';
+      driveScenery.textContent = 'しまに とうちゃく';
+      awardGem(0);
+      void playEffect('gem');
+    },
+    finish() {
+      atBreak(() => {
+        document.body.dataset.drivePhase = 'finished';
+        overlay.hidden = false;
+        overlay.className = 'drive-finished';
+        const result = document.createElement('section');
+        result.id = 'drive-finish';
+        result.setAttribute('aria-labelledby', 'drive-finish-title');
+        result.innerHTML = `<div class="panel drive-prize">${gemDrawing(0)}<div>
+          <h2 id="drive-finish-title">しまを いっしゅう！</h2><p>みずいろの ほうせき 1こ</p></div></div>`;
+        const actions = document.createElement('div');
+        actions.className = 'game-result-actions';
+        result.append(actions);
+        overlay.replaceChildren(result);
+        setupTargets();
+        gaze.waitForDwellMove();
+        action(actions, 'drive-again', 'もういちど', 'again', () => { void startStage(6); });
+        action(actions, 'game-stages', 'あそびを えらぶ', 'grid', () => showMenu(lastMenuPage));
+      });
+    },
   });
 }
 

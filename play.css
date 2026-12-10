@@ -403,7 +403,6 @@ body[data-stage="4"] #world {
 }
 .summary-actions .action { width: min(100%, 520px); }
 @media (max-width: 600px) and (orientation: portrait) {
-  #stage-menu[data-page="3"] .game-choices > :last-child { grid-column: 1 / -1; }
   #gem-book .gem-entry { padding: 6px; }
   #gem-book .gem-entry h3 { overflow-wrap: anywhere; }
   .game-top:has(+ main :is(#gem-book, #island-builder, #build-cost)) .stage-name {
@@ -651,4 +650,117 @@ body[data-chase-phase="lookout"] #car-target::after {
   body:is([data-stage="1"], [data-stage="3"]) .game-round { gap: 6px; }
   body:is([data-stage="1"], [data-stage="3"]) .gem-counter .icon { width: clamp(15px, 4vw, 24px); }
   .activity-result .game-result-actions .action { font-size: clamp(16px, 4.3vw, 24px); padding: 5px; }
+}
+
+body[data-stage="6"] .game-top { gap: clamp(8px, 2vw, 22px); }
+body[data-stage="6"] .game-hud { gap: clamp(6px, 1.2vh, 12px); min-width: 0; }
+body[data-stage="6"] .gem-total { display: none; }
+body[data-stage="6"] .exit-target {
+  min-width: clamp(98px, 14vw, 185px);
+  min-height: clamp(68px, 10.8vh, 112px);
+  padding-inline: clamp(6px, 1vw, 12px);
+  font-size: clamp(17px, 2.6vw, 32px);
+  gap: .25em;
+  white-space: nowrap;
+}
+#drive-hud {
+  min-width: clamp(134px, 15vw, 194px);
+  max-width: 100%;
+  padding: .32em .55em .45em;
+  line-height: 1.25;
+  font-size: clamp(15px, 2vw, 24px);
+  border-width: 2px;
+  border-radius: 10px;
+  box-shadow: 0 3px 0 var(--shadow);
+  background: #faf0da;
+}
+.drive-steps { display: grid; grid-template-columns: repeat(5, 1fr); gap: .24em; margin-top: .38em; }
+.drive-steps span { height: .45em; border: 1px solid #786748; border-radius: 3px; background: #ded4bd; }
+.drive-steps [data-passed] { background: #73a898; border-color: #476e62; }
+.drive-drawing { background: #efe4cf; }
+#drive-cockpit { position: fixed; pointer-events: none; z-index: 1; inset: auto 0 0; height: clamp(132px, 27vh, 270px); }
+.drive-bonnet { position: absolute; inset: 0; width: 100%; height: 100%; }
+.drive-controls {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: clamp(240px, 48vmin, 540px);
+  max-height: 100%;
+  transform: translateX(-50%);
+  overflow: visible;
+}
+
+#game-overlay:is(.drive-crossroad, .drive-finished) { pointer-events: none; background: none; padding: 0; }
+#drive-directions { position: absolute; inset: 0; }
+#drive-prompt {
+  position: absolute;
+  top: clamp(126px, 17vh, 178px);
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  width: max-content;
+  margin: 0;
+  padding: .19em .62em .23em;
+  border-radius: 11px;
+  font-size: clamp(20px, min(4.2vw, 4.6vh), 38px);
+}
+#drive-directions .game-choice {
+  position: absolute;
+  pointer-events: auto;
+  width: clamp(104px, 26vmin, 245px);
+  height: clamp(108px, 26vmin, 245px);
+  justify-content: center;
+  gap: clamp(3px, 1vh, 9px);
+  padding: 5px 3px;
+  font-size: clamp(20px, 4.25vmin, 42px);
+  line-height: 1.12;
+}
+#drive-directions .game-choice .icon { width: min(51%, 112px); max-height: 46%; }
+#drive-directions small { font-size: clamp(12px, 2.1vmin, 19px); line-height: 1.17; text-wrap: balance; }
+#drive-left { top: 45%; left: max(var(--pad), 4vw); background: #e3eee6; }
+#drive-right { top: 45%; right: max(var(--pad), 4vw); background: #ebefd9; }
+#drive-straight { top: max(195px, 27%); left: 50%; translate: -50% 0; background: #f7e7cb; }
+
+#drive-finish {
+  position: absolute;
+  top: clamp(151px, 30vh, 360px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(calc(100% - 2 * var(--pad)), 650px);
+  display: grid;
+  justify-items: center;
+  gap: clamp(18px, 6vh, 58px);
+}
+.drive-prize {
+  display: flex;
+  align-items: center;
+  gap: .55em;
+  padding: .4em .62em;
+  font-size: clamp(19px, min(5.3vw, 4.1vh), 35px);
+}
+.drive-prize .icon { width: 1.7em; height: 1.7em; }
+.drive-prize h2 { font-size: 1em; line-height: 1.2; }
+.drive-prize p { font-size: .63em; }
+#drive-finish .game-result-actions { gap: max(25px, var(--gap)); }
+#drive-finish .action {
+  pointer-events: auto;
+  min-height: clamp(94px, 18vh, 154px);
+  padding: 5px;
+  font-size: clamp(17px, 3vmin, 31px);
+}
+
+@media (orientation: portrait) {
+  #stage-menu[data-page="3"] .game-choices { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) and (orientation: portrait) {
+  #drive-finish { top: 32%; }
+  .drive-controls { width: 282px; }
+  #drive-cockpit { height: clamp(144px, 24vh, 196px); }
+  .drive-bonnet { width: 125%; left: -12.5%; }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  #drive-prompt { top: 8%; }
+  #drive-straight { top: 22%; }
+  #drive-cockpit { height: 29vh; }
+  #drive-finish { top: 21%; }
 }
