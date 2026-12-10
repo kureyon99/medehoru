@@ -65,13 +65,6 @@
 #game-effects { z-index: 8; }
 .flying-gem { position: fixed; width: var(--gem-width); height: var(--gem-width); }
 .flying-gem .icon { width: 100%; height: 100%; }
-.roadside-gem {
-  position: fixed;
-  width: clamp(35px, 6.5vmin, 66px);
-  transform: translate(-50%, -50%);
-  filter: drop-shadow(0 3px 0 #6b523754);
-}
-.roadside-gem .icon { width: 100%; height: auto; }
 .shard { position: fixed; width: var(--shard-width); height: var(--shard-width); }
 .shard svg { width: 100%; height: 100%; }
 .world-drawing { overflow: visible; }
@@ -231,6 +224,19 @@ body[data-stage="2"] .sound-notice {
 }
 
 .gem-total { font-size: 20px; }
+.gem-rainbow-wheel {
+  transform-origin: 36px 36px;
+  animation: rainbow-turn 22s linear infinite;
+}
+@keyframes rainbow-turn { to { transform: rotate(360deg); } }
+.rainbow-ore .ore-prism {
+  visibility: visible;
+  transform-origin: 590px 320px;
+  animation: rainbow-turn 28s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.gem-rainbow-wheel, .rainbow-ore .ore-prism) { animation: none; }
+}
 .game-choice { min-height: 0; font-size: clamp(20px, min(4.65vh, 4vw), 47px); }
 .game-result p { font-size: clamp(20px, 3.25vh, 32px); }
 .game-result-actions .action { min-width: 0; white-space: normal; text-wrap: balance; }
@@ -239,7 +245,7 @@ body[data-stage="2"] .stage-name,
 body[data-stage="2"] .exit-target,
 body[data-stage="2"] .game-instruction { font-size: clamp(20px, 2.3vw, 29px); }
 
-body[data-stage="4"] .gem-total { display: none; }
+body[data-stage="4"] .gem-total { font-size: clamp(14px, 1.8vw, 20px); }
 body[data-stage="4"] .stage-name { font-size: clamp(19px, 2.7vw, 35px); }
 body[data-stage="4"] #world {
   background:
@@ -260,6 +266,8 @@ body[data-stage="4"] #world {
   gap: clamp(13px, 2vw, 25px);
 }
 #car-builder .game-choices[data-count="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+#car-builder .game-choices[data-count="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#car-builder .game-choices[data-count="1"] { grid-template-columns: minmax(0, 1fr); }
 #car-builder .game-choice {
   padding: clamp(7px, 1.45vw, 20px);
   display: grid;
@@ -291,6 +299,117 @@ body[data-stage="4"] #world {
 }
 #car-builder .part-navigation { background: #f8edcf; }
 #car-builder .part-navigation > .icon { width: min(54%, 132px); height: 100%; max-height: 125px; }
+#car-builder .priced-choice { grid-template-rows: minmax(0, 1fr) auto auto; }
+.reward-price {
+  display: block;
+  padding: .22em .61em;
+  border: 2px solid #917251;
+  border-radius: 8px;
+  background: #fff6df;
+  font-size: clamp(14px, min(2.5vh, 3.7vw), 24px);
+  line-height: 1.2;
+}
+:is(#gem-book, #island-builder, #build-cost) {
+  height: calc(100svh - max(146px, 22vh));
+}
+:is(#gem-book, #island-builder) {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+:is(#gem-book, #island-builder, #build-cost) h2 {
+  font-size: clamp(20px, min(4vw, 4.6vh), 44px);
+  text-wrap: balance;
+}
+.reward-gallery { grid-template-columns: none; grid-auto-flow: column; }
+#build-cost .game-choices { grid-template-columns: minmax(0, 1fr); }
+.reward-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gap);
+  padding-top: 6px;
+}
+:is(.reward-actions, .summary-actions) .action {
+  min-height: clamp(86px, 15vh, 146px);
+  min-width: 0;
+  padding: .35em;
+  font-size: clamp(18px, min(3.7vh, 4.6vw), 36px);
+  text-align: center;
+  text-wrap: balance;
+}
+.gem-entry {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto auto;
+  place-items: center;
+  gap: clamp(4px, 1.5vh, 12px);
+  padding: clamp(8px, 2vw, 24px);
+  background: #fbf0d6 radial-gradient(circle, #96775724 1px, transparent 1.6px) 0 0 / 14px 14px;
+  text-align: center;
+}
+.gem-entry:nth-child(even) { background-color: #eaf0dd; }
+.gem-entry .icon { width: min(95%, 205px); height: 100%; filter: drop-shadow(0 5px 0 #5a492826); }
+.gem-entry h3 {
+  font-size: clamp(15px, min(3.6vh, 3.3vw), 34px);
+  line-height: 1.2;
+  text-wrap: balance;
+}
+.gem-entry p { font-size: clamp(22px, min(5vh, 4.5vw), 46px); }
+:is(#island-builder, #build-cost) .game-choice { gap: clamp(5px, 1.5vh, 13px); }
+:is(#island-builder, #build-cost) .game-choice > .icon { width: min(89%, 326px); max-height: 63%; }
+:is(#island-builder, #build-cost) .game-choice > span {
+  font-size: clamp(18px, min(4.2vh, 5vw), 40px);
+  text-wrap: balance;
+}
+#game-overlay.summary-overlay {
+  padding: var(--pad);
+  background: #eee3cf radial-gradient(circle, #9b7d592c 1px, transparent 1.7px) 0 0 / 15px 15px;
+}
+.game-summary {
+  width: min(100%, 1010px);
+  display: grid;
+  gap: clamp(12px, 3vh, 28px);
+  padding: clamp(12px, min(4.5vh, 4vw), 42px);
+  text-align: center;
+}
+.game-summary h2 { font-size: clamp(29px, min(6.5vh, 7vw), 60px); }
+.summary-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(5px, 1.5vw, 22px);
+}
+.summary-stats > p {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  place-items: center;
+  padding: clamp(5px, 1.3vw, 16px);
+  gap: 8px;
+  border: 2px solid #b69a75;
+  border-radius: 12px;
+  background: #f9e9c3;
+  font-size: clamp(14px, min(3.2vh, 3.5vw), 32px);
+  line-height: 1.22;
+  text-wrap: balance;
+}
+.summary-stats > p:nth-child(2) { background: #e9ecd4; }
+.summary-stats > p:nth-child(3) { background: #e3eee6; }
+.summary-stats .icon { width: min(85%, 100px); height: auto; }
+.summary-stats strong { font-size: clamp(20px, min(5vh, 5.3vw), 49px); }
+.summary-buildings {
+  font-size: clamp(16px, min(3vh, 4vw), 30px);
+  text-wrap: balance;
+}
+.summary-actions {
+  display: grid;
+  place-items: center;
+  min-height: clamp(86px, 15vh, 146px);
+}
+.summary-actions .action { width: min(100%, 520px); }
+@media (max-width: 600px) and (orientation: portrait) {
+  #stage-menu[data-page="3"] .game-choices > :last-child { grid-column: 1 / -1; }
+  #gem-book .gem-entry { padding: 6px; }
+  #gem-book .gem-entry h3 { overflow-wrap: anywhere; }
+  .game-top:has(+ main :is(#gem-book, #island-builder, #build-cost)) .stage-name {
+    font-size: 20px;
+  }
+}
 #game-overlay.car-scene {
   inset: auto 0 0;
   padding: 0 var(--pad) clamp(17px, 3.6vh, 33px);
@@ -315,6 +434,7 @@ body[data-stage="4"] #world {
   font-size: clamp(20px, min(3vw, 4vh), 36px);
 }
 .car-scene-actions .action + .action { background: #e7efdc; }
+[data-island-phase] .car-scene-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .svg-showroom {
   position: absolute;
   inset: 19% 0 20%;

@@ -1,7 +1,7 @@
 import { carDrawing, destinations } from './car.js';
+import { gemColors, rainbowColors } from './gems.js';
+import { buildingBlocksSvg, islandBuildings } from './island-buildings.js';
 import { oreCenter } from './visibility.js';
-
-const gemColors = ['#4fc3c8', '#f2b950', '#e68860'];
 
 function tree(x, y, scale) {
   return `<g transform="translate(${x} ${y}) scale(${scale})">
@@ -122,7 +122,8 @@ function oreFace(face, index) {
   for (let i = 0; i < 13; i++) {
     const x = (i * 121 + index * 51 + 24) % 279;
     const y = (i * 67 + index * 89 + 25) % 277;
-    points.push(`<path fill="#293b36" opacity=".5" d="M${x + 4} ${y + 5}h34v24h-34Z"/><path fill="var(--gem)" d="M${x} ${y}h33v21h-33Z"/><path fill="#fff3da" opacity=".78" d="M${x} ${y}h19v7h-19Z"/>`);
+    const color = rainbowColors[(i + index * 3) % rainbowColors.length];
+    points.push(`<path fill="#293b36" opacity=".5" d="M${x + 4} ${y + 5}h34v24h-34Z"/><path fill="var(--gem, ${color})" d="M${x} ${y}h33v21h-33Z"/><path fill="#fff3da" opacity=".78" d="M${x} ${y}h19v7h-19Z"/>`);
   }
   const cracks = cutLines.map((path, i) => `<g data-cut="${i + 1}" visibility="hidden" fill="none" stroke-linejoin="round">
     <path d="${path}" stroke="#a48d6b" stroke-width="18"/><path d="${path}" stroke="#332920" stroke-width="11"/></g>`);
@@ -132,17 +133,31 @@ function oreFace(face, index) {
     <g clip-path="url(#ore-face-${index})"><g transform="matrix(${face.matrix})">${points.join('')}${cracks.join('')}</g></g>`;
 }
 
-export function createSvgWorld(container, { size, stage, design, route }) {
+export function createSvgWorld(container, { size, stage, design, route, buildings = [], construction, reducedMotion }) {
   const scale = { large: 1.09, medium: 1, small: 0.89 }[size];
+  const buildingProject = ({ site: [sx, sy, sz] }) => {
+    const [px, py] = project((sx + 11) * .65, (sz + 11) * .65, stage);
+    return (x, y, z) => [px + x * (stage === 2 ? 26 : 19) - z * (stage === 2 ? 4 : 15),
+      py + x * (stage === 2 ? 2.6 : 8) + z * (stage === 2 ? 19 : 8.5) - (y + sy - 1.5) * 24];
+  };
+  const built = islandBuildings.filter(({ id }) => buildings.includes(id) && id !== construction?.id)
+    .sort((a, b) => a.site[0] + a.site[2] - b.site[0] - b.site[2]);
   container.innerHTML = `<svg class="world-drawing" viewBox="0 0 1180 820" aria-hidden="true">
     ${makeWorld(stage)}
-    <g id="svg-ore" transform="translate(590 320) scale(${scale}) translate(-590 -320)">
+    <g class="island-buildings">${built.map((building) =>
+      buildingBlocksSvg(building, buildingProject(building))).join('')}</g>
+    <g class="island-construction"></g>
+    <g id="svg-ore" visibility="hidden" transform="translate(590 320) scale(${scale}) translate(-590 -320)">
       <path d="m424 406 158-78 172 78-164 86Z" fill="#312f2040" filter="url(#model-shadow)"/>
       <g fill="#fffbdf" stroke="#c4b185" stroke-width="0.7" opacity=".78">
         <rect x="410" y="261" width="5" height="5"/><rect x="462" y="192" width="4" height="4"/><rect x="655" y="166" width="4" height="4"/>
         <rect x="764" y="271" width="5" height="5"/><rect x="772" y="342" width="3" height="3"/><rect x="415" y="337" width="4" height="4"/>
       </g>
       ${faces.map(oreFace).join('')}
+      <g class="ore-prism" visibility="hidden">
+        ${rainbowColors.map((color, i) =>
+          `<rect x="586" y="139" width="8" height="8" fill="${color}" transform="rotate(${60 * i} 590 320)"/>`).join('')}
+      </g>
       <rect id="svg-ore-box" x="430" y="165" width="322" height="311" fill="none"/>
     </g>
   </svg>`;
@@ -151,6 +166,8 @@ export function createSvgWorld(container, { size, stage, design, route }) {
   const cracks = ore.querySelectorAll('[data-cut]');
   const svg = container.firstElementChild;
   const car = container.querySelector('#svg-car');
+  const constructionLayer = svg.querySelector('.island-construction');
+  let placed = -1;
   const carRect = new DOMRect();
   const carScale = stage === 3 ? 1.12 : 0.58;
   let frame;
@@ -200,7 +217,24 @@ export function createSvgWorld(container, { size, stage, design, route }) {
     },
     setOre(index, visible) {
       ore.style.visibility = visible ? 'visible' : 'hidden';
-      if (visible) ore.style.setProperty('--gem', gemColors[index]);
+      ore.classList.toggle('rainbow-ore', visible && index === 5);
+      if (index === 5) ore.style.removeProperty('--gem');
+      else ore.style.setProperty('--gem', gemColors[index]);
+    },
+    setConstruction(progress) {
+      if (!construction) return;
+      const step = Math.floor(progress * construction.blocks.length * 8);
+      if (step === placed) return;
+      placed = step;
+      const projectSite = buildingProject(construction);
+      constructionLayer.innerHTML = buildingBlocksSvg(construction, projectSite, progress);
+      const [x, y] = projectSite(0, 1.05, 0);
+      const t = reducedMotion ? 1 : Math.min(1, progress / .85);
+      const blend = t * t * (3 - 2 * t);
+      const w = 1180 - 770 * blend;
+      const h = 820 - 535 * blend;
+      svg.setAttribute('viewBox', `${(x - 590) * blend + (1180 - w) / 2}
+        ${(y - 410) * blend + (820 - h) / 2} ${w} ${h}`);
     },
     setCrack(stage) {
       for (const crack of cracks) crack.setAttribute('visibility', Number(crack.dataset.cut) <= stage ? 'inherit' : 'hidden');

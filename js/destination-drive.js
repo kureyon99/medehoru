@@ -6,8 +6,8 @@ import { arrivalSeconds, islandArrivalSeconds } from './journey-route.js';
 import { createRoadCar } from './road-car.js';
 import { createRoadsideModels } from './roadside-model.js';
 
-export function createDestinationDrive(view, renderer, design, reducedMotion) {
-  const world = createBigWorld(renderer, { journey: true });
+export function createDestinationDrive(view, renderer, design, reducedMotion, buildings) {
+  const world = createBigWorld(renderer, { journey: true, buildings });
   const car = createRoadCar(world.scene, design, 0.38);
   const cam = createJourneyCamera(world.ground.blocksSight, reducedMotion);
   const landmarks = createJourneyLandmarks(world.scene, reducedMotion);
@@ -51,7 +51,6 @@ export function createDestinationDrive(view, renderer, design, reducedMotion) {
       lastDistance = undefined;
       cam.planDrive(route, positionAt);
     },
-    getDiscoveries: discoveries.getPoints,
     resize(aspect) {
       cam.resize(aspect);
     },

@@ -54,8 +54,8 @@ export function drivePosition(seconds, out = {}) {
   return out;
 }
 
-export function createTestDrive(renderer, design, reducedMotion) {
-  const world = createBigWorld(renderer, { coastOnly: true });
+export function createTestDrive(renderer, design, reducedMotion, buildings) {
+  const world = createBigWorld(renderer, { coastOnly: true, buildings });
   if (!reducedMotion) {
     world.scene.fog.near = 34;
     world.scene.fog.far = 87;

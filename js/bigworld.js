@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { islandBuildings } from './island-buildings.js';
 import { addIslandLand } from './world.js';
 
 const ROAD_Y = 1.5;
@@ -606,7 +607,7 @@ function movingCoast(scene, cube, materials) {
   };
 }
 
-export function createBigWorld(renderer, { evening = false, coastOnly = false, journey = false } = {}) {
+export function createBigWorld(renderer, { evening = false, coastOnly = false, journey = false, buildings = [] } = {}) {
   renderer.setPixelRatio(Math.min(globalThis.devicePixelRatio || 1, 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -666,6 +667,10 @@ export function createBigWorld(renderer, { evening = false, coastOnly = false, j
     !!scenery.get(key(Math.round(x), Math.round(z)))?.some((box) =>
       x >= box.left && x <= box.right && y >= box.bottom && y <= box.top && z >= box.near && z <= box.far);
   addIslandLand(scene, cube);
+  for (const { id, site: [sx, sy, sz], blocks } of islandBuildings) {
+    if (!buildings.includes(id)) continue;
+    for (const [x, y, z, w, h, d, tint] of blocks) put(sx + x, sy + y, sz + z, w, h, d, tint);
+  }
   buildMountain(put, ground);
   buildCoast(put);
   if (!coastOnly) {

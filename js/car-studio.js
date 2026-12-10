@@ -8,7 +8,7 @@ import { createJourneySvg } from './journey-svg.js';
 import { createShowroom, studioLights } from './showroom.js';
 import { createTestDrive, driveSeconds } from './test-drive.js';
 
-export function createCarStudio(view, { reducedMotion, fast, onRenderer }) {
+export function createCarStudio(view, { reducedMotion, fast, onRenderer, buildings }) {
   const canvas = document.createElement('canvas');
   let renderer;
   try {
@@ -108,8 +108,8 @@ export function createCarStudio(view, { reducedMotion, fast, onRenderer }) {
     thumbnails = [];
     if (!active) return;
     scene = active.kind === 'journey'
-      ? createJourneySvg(view, active.design, reducedMotion)
-      : createCarSceneSvg(view, active.kind, active.design, reducedMotion);
+      ? createJourneySvg(view, active.design, reducedMotion, buildings)
+      : createCarSceneSvg(view, active.kind, active.design, reducedMotion, buildings);
     if (active.route) scene.setRoute(active.route, active.spots);
     resize();
   }
@@ -123,7 +123,7 @@ export function createCarStudio(view, { reducedMotion, fast, onRenderer }) {
       const progress = Math.min(1, elapsed / active.duration);
       seconds = active.timeAt ? active.timeAt(Math.min(elapsed, active.duration)) : progress * active.seconds;
       scene.render(seconds, now);
-      onFrame?.(seconds, now, scene.getDiscoveries?.());
+      onFrame?.(seconds);
       if (progress === 1) {
         done();
         return;
@@ -147,14 +147,15 @@ export function createCarStudio(view, { reducedMotion, fast, onRenderer }) {
       try {
         renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
         renderer.toneMappingExposure = 1;
-        scene = kind === 'drive' ? createTestDrive(renderer, design, reducedMotion) : createShowroom(renderer, design);
+        scene = kind === 'drive'
+          ? createTestDrive(renderer, design, reducedMotion, buildings) : createShowroom(renderer, design);
         view.replaceChildren(canvas);
       } catch {
         dropRenderer();
         onRenderer('svg');
       }
     }
-    if (!renderer) scene = createCarSceneSvg(view, kind, design, reducedMotion);
+    if (!renderer) scene = createCarSceneSvg(view, kind, design, reducedMotion, buildings);
     resize();
     frame = requestAnimationFrame(animate);
   }
@@ -164,13 +165,13 @@ export function createCarStudio(view, { reducedMotion, fast, onRenderer }) {
     seconds = 0;
     if (renderer) {
       try {
-        scene = createDestinationDrive(view, renderer, design, reducedMotion);
+        scene = createDestinationDrive(view, renderer, design, reducedMotion, buildings);
       } catch {
         dropRenderer();
         onRenderer('svg');
       }
     }
-    if (!renderer) scene = createJourneySvg(view, design, reducedMotion);
+    if (!renderer) scene = createJourneySvg(view, design, reducedMotion, buildings);
     resize();
   }
 

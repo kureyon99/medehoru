@@ -1,6 +1,7 @@
 import { carDrawing, destinations } from './car.js';
 import { getBigWorldJourney, getBigWorldPath } from './bigworld.js';
 import { arrivalSeconds, islandArrivalSeconds, fade } from './journey-route.js';
+import { buildingBlocksSvg, islandBuildings } from './island-buildings.js';
 
 const toPath = (points) => points.map(({ x, z }, i) => `${i ? 'L' : 'M'}${x} ${z}`).join(' ');
 const roads = [...destinations.map(({ id }) => getBigWorldPath(id)), getBigWorldJourney('sea', 'school')]
@@ -17,7 +18,7 @@ const roadsideShapes = {
   lantern: '<path fill="#806349" d="m-.75-2.6.75-.48.75.48z"/><rect class="roadside-light" x="-.51" y="-2.6" width="1.02" height=".89" rx=".12" fill="#d0a271"/>',
 };
 
-export function createJourneySvg(view, design, reducedMotion) {
+export function createJourneySvg(view, design, reducedMotion, buildings = []) {
   view.innerHTML = `<svg class="journey-drawing" viewBox="-65 -46 130 92" aria-hidden="true">
     <defs>
       <pattern id="journey-speckle" width="3.1" height="2.6" patternUnits="userSpaceOnUse">
@@ -61,6 +62,10 @@ export function createJourneySvg(view, design, reducedMotion) {
       <circle class="svg-town-lamp" cx=".73" cy="-2.04" r=".35" fill="#aa976c"/></g>`).join('')}
     <path fill="#746754" d="M47.85 26h.15v-5.1h-.15z"/>
     <path class="svg-school-flag" fill="#b6694b" d="M48 21h1.9v1H48z"/>
+    <g class="island-buildings">${islandBuildings.filter(({ id }) => buildings.includes(id))
+      .map((building) => buildingBlocksSvg(building, (x, y, z) => [
+        building.site[0] + x - .22 * z, building.site[2] + z * .63 + .15 * x - y * .78,
+      ])).join('')}</g>
     <g class="svg-roadside"/>
     <g class="svg-journey-car"/>
   </svg>`;
@@ -71,7 +76,6 @@ export function createJourneySvg(view, design, reducedMotion) {
   const flag = svg.querySelector('.svg-school-flag');
   const lamps = [...svg.querySelectorAll('.svg-town-lamp')];
   const roadside = svg.querySelector('.svg-roadside');
-  let discoveries = [];
   marker.innerHTML = carDrawing(design);
   const car = marker.firstElementChild;
   car.classList.remove('icon');
@@ -111,9 +115,6 @@ export function createJourneySvg(view, design, reducedMotion) {
     });
     const wave = reducedMotion || id !== 'school' ? 0 : Math.sin(seconds * 2.1) * 0.22;
     flag.setAttribute('d', `M48 21q1.1 ${wave} 1.9 0v1q-.8 ${wave} -1.9 0z`);
-    for (const { spot, light, color } of discoveries) {
-      light.style.fill = amber(spot.light, color, [255, 224, 144]);
-    }
   }
   return {
     render,
@@ -122,22 +123,6 @@ export function createJourneySvg(view, design, reducedMotion) {
       roadside.innerHTML = spots.map(({ id, x, z, kind }) =>
         `<g data-discovery="${id}" transform="translate(${x} ${z})">
           <path fill="#806349" d="M-.2 0v-3h.4v3z"/>${roadsideShapes[kind]}</g>`).join('');
-      discoveries = spots.map((spot, i) => {
-        const light = roadside.children[i].querySelector('.roadside-light');
-        const hex = light.getAttribute('fill');
-        const color = [1, 3, 5].map((start) => Number.parseInt(hex.slice(start, start + 2), 16));
-        return { spot, light, color };
-      });
-    },
-    getDiscoveries() {
-      return discoveries.flatMap(({ spot, light }) => {
-        const rect = light.getBoundingClientRect();
-        const x = rect.left + rect.width / 2;
-        const y = rect.top + rect.height / 2;
-        const nearby = Math.hypot(spot.x - position.x, spot.z - position.z) < 13;
-        return nearby && x >= 20 && x <= innerWidth - 20 && y >= 20 && y <= innerHeight - 20
-          ? [{ spot, x, y }] : [];
-      });
     },
     resize(value) { aspect = value; },
     dispose() { svg.remove(); },

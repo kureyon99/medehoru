@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { destinations } from './car.js';
 import { makeCarModel } from './car-model.js';
+import { gemColors, rainbowColors } from './gems.js';
+import { islandBuildings } from './island-buildings.js';
 import { oreCenter } from './visibility.js';
 
-export const gemColors = ['#4fc3c8', '#f2b950', '#e68860'];
 const stone = ['#818788', '#929895', '#757d7b', '#a4aaa4', '#686f70'];
 const grass = ['#679b42', '#77a74b', '#81ae51', '#6d9e43', '#91b763'];
 const dirt = ['#8a6240', '#946b47', '#7c573a', '#70502f', '#a07650'];
@@ -131,6 +132,46 @@ export function addIslandLand(scene, cube) {
   buildLand(scene, cube, getMaterials());
 }
 
+function addIslandBuildings(scene, cube, owned, active) {
+  if (!owned.length && !active) return () => {};
+  const map = texture((c) => speckle(c, ['#ffffff', '#ededed', '#f7f7f7', '#e4e4e4']));
+  const mat = material(map);
+  const tint = new THREE.Color();
+  const stamp = new THREE.Object3D();
+  function batch(buildings) {
+    const blocks = buildings.flatMap(({ site, blocks }) => blocks.map((block) => ({ site, block })));
+    if (!blocks.length) return () => {};
+    const mesh = new THREE.InstancedMesh(cube, mat, blocks.length);
+    function place(i, rise = 0) {
+      const { site, block: [x, y, z, w, h, d, color] } = blocks[i];
+      stamp.position.set(site[0] + x, site[1] + y + h / 2 + rise, site[2] + z);
+      stamp.scale.set(w, h, d);
+      stamp.updateMatrix();
+      mesh.setMatrixAt(i, stamp.matrix);
+      mesh.setColorAt(i, tint.set(color));
+    }
+    blocks.forEach((_, i) => place(i));
+    mesh.castShadow = mesh.receiveShadow = true;
+    // 成長中も、最初に計算した全体の範囲を使う。
+    mesh.computeBoundingSphere();
+    mesh.boundingSphere.radius += .44;
+    scene.add(mesh);
+    let previous = 0;
+    return (progress) => {
+      const index = Math.min(blocks.length, Math.floor(progress * blocks.length));
+      for (let i = previous; i < index; i++) place(i);
+      if (index < blocks.length) place(index, .44 * (1 - progress * blocks.length + index) ** 2);
+      mesh.count = Math.min(blocks.length, index + Number(progress * blocks.length > index));
+      mesh.instanceMatrix.needsUpdate = true;
+      previous = index;
+    };
+  }
+  batch(islandBuildings.filter(({ id }) => owned.includes(id) && id !== active?.id));
+  const place = batch(active ? [active] : []);
+  place(0);
+  return place;
+}
+
 function box(cube, group, mat, dimensions, position, shadow = true) {
   const mesh = new THREE.Mesh(cube, mat);
   mesh.scale.set(...dimensions);
@@ -187,7 +228,7 @@ function addScenery(scene, cube, stage) {
 function makeOre(cube, group) {
   const ore = new THREE.Group();
   group.add(ore);
-  const maps = gemColors.map((gem) => {
+  const maps = gemColors.map((gem, kind) => {
     const base = texture((c) => {
       speckle(c, stone, 32);
       for (let index = 0; index < 15; index++) {
@@ -195,7 +236,7 @@ function makeOre(cube, group) {
         const y = 1 + Math.floor(random() * 28);
         c.fillStyle = '#515755';
         c.fillRect(x - 1, y + 1, 4, 3);
-        c.fillStyle = gem;
+        c.fillStyle = kind === 5 ? rainbowColors[index % rainbowColors.length] : gem;
         c.fillRect(x, y, 4, 3);
         c.fillStyle = '#fff5d7';
         c.fillRect(x, y, 2, 1);
@@ -260,7 +301,9 @@ function makeSparks() {
   }));
 }
 
-export function createWorld(container, { size, reducedMotion, onLost, stage, design, route }) {
+export function createWorld(container, {
+  size, reducedMotion, onLost, stage, design, route, buildings = [], construction,
+}) {
   const canvas = document.createElement('canvas');
   const context = canvas.getContext('webgl2', { alpha: true, antialias: true });
   if (!context) return null;
@@ -274,6 +317,8 @@ export function createWorld(container, { size, reducedMotion, onLost, stage, des
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog('#efe4cf', 91, 139);
   const camera = new THREE.PerspectiveCamera(22, 1, 0.5, 220);
+  const islandCamera = new THREE.Vector3(44, 39, 58);
+  const focus = new THREE.Vector3(0, 1, 0);
   if (stage === 2) camera.position.set(8, 59, 57);
   else if (stage === 5) camera.position.set(32, 43, 64);
   else camera.position.set(52, 43, 58);
@@ -300,6 +345,7 @@ export function createWorld(container, { size, reducedMotion, onLost, stage, des
   scene.add(ground);
   const cube = new THREE.BoxGeometry();
   addIslandLand(scene, cube);
+  const placeBuilding = addIslandBuildings(scene, cube, buildings, construction);
   addScenery(scene, cube, stage);
   const clouds = makeClouds(scene, cube);
   const { group: car, light } = makeCarModel(design, cube);
@@ -307,18 +353,26 @@ export function createWorld(container, { size, reducedMotion, onLost, stage, des
   scene.add(car);
   const area = new THREE.Group();
   area.position.set(0.6, 0, -0.85);
-  scene.add(area);
   const width = { large: 7.85, medium: 7.2, small: 6.45 }[size];
-  const ore = makeOre(cube, area);
-  ore.mesh.scale.setScalar(width);
-  ore.mesh.rotation.y = 0.025;
-  const spark = makeSparks();
-  area.add(spark);
+  const ore = stage === 1 || stage === 2 ? makeOre(cube, area) : null;
+  const spark = ore ? makeSparks() : null;
+  if (ore) {
+    ore.mesh.scale.setScalar(width);
+    ore.mesh.rotation.y = 0.025;
+    ore.mesh.position.y = height(1, -1) + 1.06 + width / 2;
+    spark.position.copy(ore.mesh.position);
+    area.add(spark);
+    scene.add(area);
+  }
   let frameId;
   let stopped = false;
   let shadowAt = -Infinity;
   let dirty = true;
   let lightLevel = 0;
+  let oreKind = 0;
+  let frameSum = 0;
+  let frameCount = 0;
+  let previousFrame;
   light.emissive.set('#f4cd84');
   light.emissiveIntensity = 0;
 
@@ -384,7 +438,7 @@ export function createWorld(container, { size, reducedMotion, onLost, stage, des
     camera.updateProjectionMatrix();
     renderer.setSize(innerWidth, innerHeight);
     if (searchOre) placeSearchOre();
-    else updateOreRect();
+    else if (ore) updateOreRect();
     updateCarRect();
     dirty = true;
   }
@@ -401,9 +455,21 @@ export function createWorld(container, { size, reducedMotion, onLost, stage, des
   }
 
   const start = performance.now();
-  const sceneryMoves = !reducedMotion && stage <= 3;
+  const sceneryMoves = !reducedMotion && stage >= 1 && stage <= 3;
   function render(now) {
     if (stopped) return;
+    const delta = now - previousFrame;
+    previousFrame = now;
+    if (renderer.shadowMap.enabled && !document.hidden && delta > 0 && delta < 180) {
+      frameSum += delta;
+      if (++frameCount === 40) {
+        if (frameSum / frameCount > 27) {
+          renderer.shadowMap.enabled = false;
+          dirty = true;
+        }
+        frameCount = frameSum = 0;
+      }
+    }
     const carMoves = (stage === 3 || stage === 5) && route.moving;
     const lightChanges = Math.abs(lightLevel - light.emissiveIntensity) > 0.005;
     if (sceneryMoves || dirty || carMoves || lightChanges) {
@@ -416,7 +482,8 @@ export function createWorld(container, { size, reducedMotion, onLost, stage, des
       updateCarRect();
       light.emissiveIntensity += (lightLevel - light.emissiveIntensity) * 0.16;
       clouds.position.x = Math.sin(t * 0.15) * 1.6;
-      spark.rotation.y = t * 0.09;
+      if (spark) spark.rotation.y = t * (oreKind === 5 ? .38 : .09);
+      if (oreKind === 5) spark.material.color.setHSL((t * .055 + .08) % 1, .45, .75);
       if (dirty || ((sceneryMoves || carMoves) && now - shadowAt >= 70)) {
         renderer.shadowMap.needsUpdate = true;
         shadowAt = now;
@@ -436,10 +503,11 @@ export function createWorld(container, { size, reducedMotion, onLost, stage, des
     const geometries = new Set();
     const materials = new Set();
     scene.traverse((node) => {
+      if (node.isInstancedMesh) node.dispose();
       if (node.geometry) geometries.add(node.geometry);
       for (const mat of [].concat(node.material ?? [])) materials.add(mat);
     });
-    for (const mat of [...ore.maps, ...ore.cracks]) materials.add(mat);
+    if (ore) for (const mat of [...ore.maps, ...ore.cracks]) materials.add(mat);
     geometries.forEach((geo) => geo.dispose());
     materials.forEach((mat) => {
       mat.map?.dispose();
@@ -456,8 +524,6 @@ export function createWorld(container, { size, reducedMotion, onLost, stage, des
     onLost();
   }
 
-  ore.mesh.position.y = height(1, -1) + 1.06 + width / 2;
-  spark.position.copy(ore.mesh.position);
   container.replaceChildren(canvas);
   canvas.addEventListener('webglcontextlost', lost);
   resize();
@@ -478,11 +544,27 @@ export function createWorld(container, { size, reducedMotion, onLost, stage, des
       dirty = true;
     },
     setOre(index, visible) {
+      if (!ore) return;
       ore.mesh.visible = spark.visible = visible;
+      oreKind = index;
+      spark.material.color.set('#fff1ca');
       if (visible) ore.core.material = ore.maps[index];
       dirty = true;
     },
+    setConstruction(progress) {
+      if (!construction) return;
+      placeBuilding(progress);
+      const t = reducedMotion ? 1 : Math.min(1, progress / .78);
+      const blend = t * t * (3 - 2 * t);
+      const [x, y, z] = construction.site;
+      camera.position.copy(islandCamera).lerp(point.set(x + 20, y + 14, z + 31), blend);
+      focus.set(x * blend, 1 + y * blend, z * blend);
+      camera.lookAt(focus);
+      camera.updateMatrixWorld();
+      dirty = true;
+    },
     setCrack(stage) {
+      if (!ore) return;
       ore.lines.visible = stage > 0;
       if (stage) ore.lines.material = ore.cracks[stage - 1];
       dirty = true;

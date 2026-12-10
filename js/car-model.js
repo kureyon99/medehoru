@@ -34,9 +34,10 @@ export function makeCarModel(design, cube = new THREE.BoxGeometry()) {
   const radius = { regular: 0.42, wide: 0.54, trail: 0.50 }[design.tires];
   const width = design.tires === 'wide' ? 0.5 : 0.34;
   const [bodyColor, brightColor, darkColor] = paints[design.paint];
-  const body = material(bodyColor);
-  const bright = material(brightColor);
-  const dark = material(darkColor);
+  const finish = design.paint === 'gold' ? { metalness: .27, roughness: .46 } : {};
+  const body = material(bodyColor, finish);
+  const bright = material(brightColor, finish);
+  const dark = material(darkColor, finish);
   const cabin = material('#f5e7cd');
   const glass = material('#4e7880');
   const windshield = material('#729da1');
@@ -128,6 +129,20 @@ export function makeCarModel(design, cube = new THREE.BoxGeometry()) {
     for (const z of [-0.54, 0.54]) piece(trim, 0.13, 0.30, 0.10, -front + 0.23, height + 0.07, z);
     piece(dark, 0.44, 0.13, 2.04, -front + 0.21, height + 0.26, 0);
     for (const z of [-1.02, 1.02]) piece(bright, 0.43, 0.23, 0.08, -front + 0.21, height + 0.26, z);
+  }
+  if (design.trim === 'lightbar') {
+    trimFocus = [cabX + .48, roof + .22, 0];
+    const lens = material('#ffdb79', { emissive: '#eeb550', emissiveIntensity: .25 });
+    piece(alloy, .38, .1, 1.62, cabX + .38, roof + .06, 0);
+    piece(trim, .34, .22, 1.65, cabX + .40, roof + .21, 0);
+    for (let i = -3; i <= 3; i++) piece(lens, .07, .15, .177, cabX + .59, roof + .21, i * .219);
+  }
+  if (design.trim === 'rack') {
+    trimFocus = [cabX, roof + .24, 0];
+    const rack = material('#a7794c');
+    for (const z of [-.57, .57]) piece(trim, 1.52, .17, .09, cabX, roof + .19, z);
+    for (const x of [-.57, -.27, .03, .33, .63]) piece(rack, .19, .10, 1.21, cabX + x, roof + .15, 0);
+    for (const x of [-.7, .72]) piece(trim, .10, .17, 1.21, cabX + x, roof + .19, 0);
   }
 
   return {

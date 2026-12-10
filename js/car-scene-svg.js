@@ -1,8 +1,9 @@
 import { carDrawing } from './car.js';
 import { getBigWorldPath } from './bigworld.js';
 import { drivePosition } from './test-drive.js';
+import { buildingBlocksSvg, islandBuildings } from './island-buildings.js';
 
-export function createCarSceneSvg(view, kind, design, reducedMotion) {
+export function createCarSceneSvg(view, kind, design, reducedMotion, buildings = []) {
   const decoration = kind === 'showroom' ? `
     <div class="svg-showroom" aria-hidden="true">
       <div class="svg-turntable"></div>${carDrawing(design)}
@@ -18,6 +19,11 @@ export function createCarSceneSvg(view, kind, design, reducedMotion) {
       <path fill="#af684f" d="M53 303h29l-8-12H61z"/>
       <path fill="#f5e2bf" d="M56 303h23v46H56z"/><path fill="#af684f" d="M56 316h23v9H56z"/>
       <path fill="#a47553" d="M493 154h38v30h-38z"/><path fill="#be8b5f" d="M485 154l25-16 28 16z"/>
+      <g class="island-buildings">${islandBuildings.filter(({ id }) => buildings.includes(id))
+        .map((building) => buildingBlocksSvg(building, (x, y, z) => [
+          524 + (building.site[0] + x - .22 * z) * 9.7,
+          129 + (building.site[2] + z * .63 + .15 * x - y * .78) * 7.1,
+        ])).join('')}</g>
       <g class="svg-drive-marker"/>
     </svg>`;
   view.innerHTML = decoration;

@@ -1,5 +1,3 @@
-import { icon } from './icons.js';
-
 export function discoverySpots(route) {
   const { points } = route;
   const end = points.length - 1;
@@ -26,66 +24,3 @@ export function discoverySpots(route) {
   });
 }
 
-const discoveryDwellMs = 800;
-
-export function observeDiscoveries(spots, gaze, view, effects, onFound, reducedMotion) {
-  let active;
-  let previous;
-  let held = 0;
-  let origin;
-  let armed = false;
-
-  function showGem(x, y) {
-    const gem = document.createElement('div');
-    gem.className = 'roadside-gem';
-    gem.style.left = x + 'px';
-    gem.style.top = y + 'px';
-    gem.innerHTML = icon('gem');
-    effects.append(gem);
-    const animation = gem.animate(reducedMotion ?
-      [{ opacity: 0 }, { opacity: 1, offset: 0.45 }, { opacity: 0 }] :
-      [{ opacity: 0, transform: 'translate(-50%, -45%)' },
-        { opacity: 1, transform: 'translate(-50%, -80%)', offset: 0.36 },
-        { opacity: 0, transform: 'translate(-50%, -105%)' }],
-    { duration: 1800, easing: 'ease-in-out' });
-    void animation.finished.then(() => gem.remove(), () => gem.remove());
-  }
-
-  return (now, points, blocked) => {
-    const dt = Math.max(0, Math.min(70, now - (previous ?? now)));
-    previous = now;
-    const gazePoint = gaze.getPoint();
-    let candidate;
-    if (gazePoint && !gazePoint.edge && !blocked(gazePoint)) {
-      origin ??= gazePoint;
-      armed ||= Math.hypot(gazePoint.x - origin.x, gazePoint.y - origin.y) >= 60;
-      if (armed) {
-        const radius = Math.min(view.clientWidth, view.clientHeight) / 8;
-        let nearest = radius;
-        for (const point of points) {
-          if (point.spot.found) continue;
-          const distance = Math.hypot(point.x - gazePoint.x, point.y - gazePoint.y);
-          if (distance > nearest) continue;
-          candidate = point;
-          nearest = distance;
-        }
-      }
-    }
-    if (candidate && candidate.spot !== active) {
-      active = candidate.spot;
-      held = 0;
-    }
-    held = Math.max(0, held + (candidate ? dt : -dt));
-    if (candidate && held >= discoveryDwellMs) {
-      active.found = true;
-      onFound();
-      showGem(candidate.x, candidate.y);
-      active = undefined;
-      held = 0;
-    }
-    for (const spot of spots) {
-      const desired = spot.found ? 1 : spot === active ? 0.45 * held / discoveryDwellMs : 0;
-      spot.light += (desired - spot.light) * (1 - Math.exp(-dt / 300));
-    }
-  };
-}

@@ -9,6 +9,7 @@ export const carParts = [
     { id: 'red', label: 'あか' }, { id: 'blue', label: 'あお' },
     { id: 'green', label: 'みどり' }, { id: 'yellow', label: 'きいろ' },
     { id: 'white', label: 'しろ' }, { id: 'orange', label: 'オレンジ' },
+    { id: 'gold', label: 'きんいろ', cost: 6 }, { id: 'indigo-paint', label: 'あいいろ', cost: 5 },
   ] },
   { key: 'tires', line: 'g_tires', options: [
     { id: 'regular', label: 'ふつう' }, { id: 'wide', label: 'おおきい' }, { id: 'trail', label: 'ごつごつ' },
@@ -16,6 +17,7 @@ export const carParts = [
   { key: 'trim', line: 'g_trim', options: [
     { id: 'flag', label: 'はた' }, { id: 'lights', label: 'ライト' },
     { id: 'cargo', label: 'やねの にだい' }, { id: 'wing', label: 'うしろの はね' },
+    { id: 'lightbar', label: 'ライトバー', cost: 4 }, { id: 'rack', label: 'ルーフラック', cost: 5 },
   ] },
 ];
 
@@ -26,13 +28,16 @@ export const paints = {
   yellow: ['#cf9833', '#f0c761', '#966823'],
   white: ['#e1ddcd', '#fff6de', '#a79f8a'],
   orange: ['#cd7c42', '#efa86b', '#a45a30'],
+  gold: ['#bc8b34', '#f3ce70', '#825f2c'],
+  'indigo-paint': ['#4a608d', '#718ab5', '#33456a'],
 };
+export const unlockableParts = carParts.flatMap(({ options }) => options.filter(({ cost }) => cost));
 export const defaultCar = { shape: 'compact', paint: 'red', tires: 'regular', trim: 'cargo' };
 
-export function loadCar() {
+export function loadCar(hasPart = () => true) {
   const saved = readSaved('car', {}) ?? {};
   return Object.fromEntries(carParts.map(({ key, options }) => [
-    key, options.find(({ id }) => id === saved[key])?.id ?? defaultCar[key],
+    key, options.find(({ id, cost }) => id === saved[key] && (!cost || hasPart(id)))?.id ?? defaultCar[key],
   ]));
 }
 
@@ -57,6 +62,8 @@ export function carDrawing(car, detail) {
     lights: '<path fill="#665944" d="m66 41 24 10V37L66 27Z"/><path fill="#ffe05e" d="m68 37 8 4v-7l-8-4Zm12 5 8 4v-7l-8-4Z"/>',
     cargo: '<path fill="#bb9265" d="m57 38 13-8 22 9-13 9Z"/><path fill="#9c7048" d="m57 38 22 10v5L57 44Zm22 10 13-9v5l-13 9Z"/>',
     wing: `<path stroke="#554637" stroke-width="4" d="M26 70v-14m23 3V45"/><path fill="${side}" d="m19 57 30-19 11 5-30 19Z"/>`,
+    lightbar: '<path fill="#5b5345" d="m54 32 12-7 32 13v8l-12 7-32-13Z"/><path fill="#ffdc7b" d="m57 34 29 12v5L57 39Z"/><path fill="#ffedac" d="m87 46 9-6v5l-9 6Z"/>',
+    rack: '<path fill="#c49865" d="m51 36 14-10 35 14-14 11Z"/><path fill="#8e6647" d="m51 36 35 15v6L51 42Zm35 15 14-11v6L86 57Z"/><path d="m60 35 29 12M66 31l29 12" stroke="#e3ba80"/>',
   }[car.trim];
   const cabin = bus ? `
       <path fill="#f4e8cd" d="m20 50 38-24 85 33-39 26Z"/>
