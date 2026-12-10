@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createBigWorld, getBigWorldPathLength, sampleBigWorldPath } from './bigworld.js';
-import { makeCarModel } from './car-model.js';
+import { createJourneyCamera } from './journey-camera.js';
+import { createRoadCar } from './road-car.js';
 
 const coast = 'sea';
 const end = getBigWorldPathLength(coast) - 0.75;
@@ -9,6 +10,7 @@ const turnSeconds = 4.4;
 const turnRadius = 0.68;
 const carScale = 0.42;
 export const driveSeconds = 2 * legSeconds + turnSeconds;
+export const trialRoute = { duration: driveSeconds, turnTime: 0 };
 
 // Ease only departure and braking, with a steady speed over the rest of each leg.
 function steady(fraction, easing = 0.09) {
@@ -58,57 +60,16 @@ export function createTestDrive(renderer, design, reducedMotion) {
     world.scene.fog.near = 34;
     world.scene.fog.far = 87;
   }
-  const cube = new THREE.BoxGeometry();
-  const car = makeCarModel(design, cube);
-  car.group.scale.setScalar(carScale);
-  // Keep the terrain's sun shadow cached. The car gets a soft moving contact shadow.
-  car.group.traverse((part) => { part.castShadow = false; });
-  world.scene.add(car.group);
-  const shadowPicture = document.createElement('canvas');
-  shadowPicture.width = shadowPicture.height = 64;
-  const ctx = shadowPicture.getContext('2d');
-  const shade = ctx.createRadialGradient(32, 32, 5, 32, 32, 32);
-  shade.addColorStop(0, '#32271c9c');
-  shade.addColorStop(0.63, '#32271c50');
-  shade.addColorStop(1, '#32271c00');
-  ctx.fillStyle = shade;
-  ctx.fillRect(0, 0, 64, 64);
-  const shadowTexture = new THREE.CanvasTexture(shadowPicture);
-  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.44), new THREE.MeshBasicMaterial({
-    map: shadowTexture, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2,
-  }));
-  shadow.rotation.x = -Math.PI / 2;
-  shadow.position.y = 0.025;
-  car.group.add(shadow);
-  shadow.scale.setScalar(1 / carScale);
+  const car = createRoadCar(world.scene, design, carScale);
 
-  const camera = new THREE.PerspectiveCamera(38, 1, 0.25, reducedMotion ? 170 : 92);
+  const cam = createJourneyCamera(world.ground.blocksSight, reducedMotion);
+  cam.planDrive(trialRoute, drivePosition, true);
   const a = {};
   const b = {};
   function heading(seconds, window) {
     drivePosition(Math.max(0, seconds - window), a);
     drivePosition(Math.min(driveSeconds, seconds + window), b);
     return Math.atan2(b.z - a.z, b.x - a.x);
-  }
-  function followHeading(seconds) {
-    const center = heading(seconds, 0.85);
-    let angle = center;
-    for (const offset of [-0.65, -0.33, 0.33, 0.65]) {
-      const near = THREE.MathUtils.clamp(seconds + offset, 0, driveSeconds);
-      const difference = heading(near, 0.85) - center;
-      angle += Math.atan2(Math.sin(difference), Math.cos(difference)) / 5;
-    }
-    // Frame the lighthouse with one steady sweep as the car turns below it.
-    const sweep = Math.PI * (1 + steady((seconds - 11.3) / 7.5, 0.16));
-    const amount = THREE.MathUtils.smoothstep(seconds, 10.7, 11.75)
-      * (1 - THREE.MathUtils.smoothstep(seconds, 18.4, 19.15));
-    const difference = sweep - angle;
-    angle += amount * Math.atan2(Math.sin(difference), Math.cos(difference));
-    const bridge = -Math.PI / 2 * (1 - steady((seconds - 24.05) / 3.3, 0.22));
-    const bridgeAmount = THREE.MathUtils.smoothstep(seconds, 23.6, 24.6)
-      * (1 - THREE.MathUtils.smoothstep(seconds, 26.85, 27.5));
-    const bridgeDifference = bridge - angle;
-    return angle + bridgeAmount * Math.atan2(Math.sin(bridgeDifference), Math.cos(bridgeDifference));
   }
   let previousDistance = 0;
   let previousSeconds;
@@ -119,40 +80,16 @@ export function createTestDrive(renderer, design, reducedMotion) {
     if (previousSeconds !== undefined && seconds >= previousSeconds) previousDistance += last.distanceTo(location);
     previousSeconds = seconds;
     last.copy(location);
-    for (const wheel of car.wheels) wheel.rotation.z = -previousDistance / (car.radius * carScale);
-    car.group.rotation.y = -heading(seconds, 0.23);
-    if (reducedMotion) {
-      camera.position.set(-9, 79, 59);
-      camera.lookAt(-21, 0, 14);
-    } else {
-      const forward = followHeading(seconds);
-      const x = Math.cos(forward);
-      const z = Math.sin(forward);
-      // Lift over the ridge at the bridge approach, keeping the car in view.
-      const bridge = THREE.MathUtils.smoothstep(seconds, 23, 25.1)
-        * (1 - THREE.MathUtils.smoothstep(seconds, 26.65, 29.3));
-      const shoulder = 1.8 - 4.5 * THREE.MathUtils.smoothstep(seconds, 22, 24.2);
-      camera.position.set(location.x - 6.8 * x + shoulder * z + 1.4 * bridge,
-        location.y + 4.15 + 2.5 * bridge, location.z - 6.8 * z - shoulder * x);
-      camera.lookAt(location.x + 2.0 * x, location.y + 0.55, location.z + 2.0 * z);
-    }
+    car.pose(heading(seconds, 0.23), previousDistance);
+    cam.update({ seconds, location, route: trialRoute, mode: 'trial' });
     world.update(reducedMotion ? 0 : seconds);
-    world.render(camera, now);
+    world.render(cam.camera, now);
   }
   return {
     render,
-    resize(aspect) {
-      camera.aspect = aspect;
-      camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(38 * Math.PI / 360) * Math.max(1, 0.9 / aspect)));
-      camera.updateProjectionMatrix();
-    },
+    resize: cam.resize,
     dispose() {
-      world.scene.remove(car.group);
       car.dispose();
-      cube.dispose();
-      shadow.geometry.dispose();
-      shadow.material.dispose();
-      shadowTexture.dispose();
       world.dispose();
     },
   };

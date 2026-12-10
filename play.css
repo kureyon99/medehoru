@@ -65,6 +65,13 @@
 #game-effects { z-index: 8; }
 .flying-gem { position: fixed; width: var(--gem-width); height: var(--gem-width); }
 .flying-gem .icon { width: 100%; height: 100%; }
+.roadside-gem {
+  position: fixed;
+  width: clamp(35px, 6.5vmin, 66px);
+  transform: translate(-50%, -50%);
+  filter: drop-shadow(0 3px 0 #6b523754);
+}
+.roadside-gem .icon { width: 100%; height: auto; }
 .shard { position: fixed; width: var(--shard-width); height: var(--shard-width); }
 .shard svg { width: 100%; height: 100%; }
 .world-drawing { overflow: visible; }
@@ -189,10 +196,7 @@
   grid-template-columns: auto minmax(0, 1fr);
   gap: 10px;
 }
-.game-arrival .game-result h2 { font-size: clamp(25px, 5vh, 49px); }
-.game-arrival .game-result > .icon { width: min(10vh, 68px); }
 .game-arrival .game-result-actions { grid-column: 1 / -1; }
-.game-arrival .game-result-actions .action { min-height: clamp(52px, 11vh, 95px); }
 body[data-stage="2"] .game-top { top: 12px; }
 body[data-stage="2"] .game-hud { gap: 5px; }
 body[data-stage="2"] :is(.stage-name, .gem-counter) { height: clamp(32px, 6vh, 49px); }
@@ -205,10 +209,14 @@ body[data-stage="2"] .exit-target {
   white-space: nowrap;
 }
 body[data-stage="2"] .game-instruction {
-  top: 12px;
+  top: max(72px, 9vh);
   bottom: auto;
   min-height: clamp(32px, 6vh, 49px);
   font-size: clamp(15px, 2.3vw, 29px);
+}
+body[data-stage="2"] .sound-notice {
+  top: auto;
+  bottom: max(6px, env(safe-area-inset-bottom));
 }
 
 @media (max-width: 600px) and (orientation: portrait) {
@@ -252,7 +260,6 @@ body[data-stage="4"] #world {
   gap: clamp(13px, 2vw, 25px);
 }
 #car-builder .game-choices[data-count="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-#car-builder .game-choices[data-columns="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 #car-builder .game-choice {
   padding: clamp(7px, 1.45vw, 20px);
   display: grid;
@@ -282,8 +289,8 @@ body[data-stage="4"] #world {
   text-wrap: balance;
   padding-block: .25em .5em;
 }
-#car-builder .color-pager { background: #f8edcf; }
-#car-builder .color-pager > .icon { width: min(48%, 125px); height: 100%; max-height: 100px; }
+#car-builder .part-navigation { background: #f8edcf; }
+#car-builder .part-navigation > .icon { width: min(54%, 132px); height: 100%; max-height: 125px; }
 #game-overlay.car-scene {
   inset: auto 0 0;
   padding: 0 var(--pad) clamp(17px, 3.6vh, 33px);
@@ -293,7 +300,7 @@ body[data-stage="4"] #world {
 .car-scene-actions {
   pointer-events: auto;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--gap);
   width: min(100%, 990px);
 }
@@ -304,6 +311,8 @@ body[data-stage="4"] #world {
   background: #f8e8c4;
   text-align: center;
   text-wrap: balance;
+  flex-direction: column;
+  font-size: clamp(20px, min(3vw, 4vh), 36px);
 }
 .car-scene-actions .action + .action { background: #e7efdc; }
 .svg-showroom {
@@ -347,10 +356,113 @@ body[data-stage="4"] #world {
   }
 }
 @media (max-width: 600px) {
-  .car-scene-actions .action { flex-direction: column; min-height: 116px; }
+  .car-scene-actions .action { min-height: 116px; }
   .car-scene-actions .icon { font-size: 1.25em; }
 }
 
 @media (max-width: 600px) and (orientation: portrait) {
-  body[data-stage="2"] .game-instruction { top: 104px; }
+  body[data-stage="2"] .game-instruction { top: 112px; }
+}
+
+body[data-stage="5"] .gem-total { display: none; }
+body[data-stage="5"] .game-top { gap: clamp(9px, 2vw, 22px); }
+body[data-stage="5"] .game-hud { min-width: 0; flex: 0 1 620px; }
+body[data-stage="5"] .exit-target {
+  min-height: clamp(74px, 11vh, 116px);
+  min-width: clamp(104px, 16vw, 207px);
+  font-size: clamp(18px, 2.65vw, 32px);
+  white-space: nowrap;
+}
+body[data-stage="5"] .sound-notice {
+  top: calc(clamp(12px, 2.8vh, 26px) + clamp(74px, 11vh, 116px) + 9px);
+  pointer-events: none;
+}
+#journey-map {
+  width: 100%;
+  padding: clamp(5px, 1vh, 9px) clamp(6px, 1.55vw, 18px);
+  border-radius: 13px;
+  border-width: 3px;
+  box-shadow: 0 4px 0 var(--shadow);
+}
+.journey-map-title {
+  display: block;
+  font-size: clamp(12px, 1.6vw, 18px);
+  line-height: 1.15;
+  color: #624a36;
+}
+.journey-map-track {
+  display: grid;
+  grid-template-columns: auto minmax(24px, 1fr) auto;
+  gap: clamp(4px, 1.2vw, 15px);
+  align-items: center;
+}
+.journey-map-end {
+  display: flex;
+  align-items: center;
+  gap: .3em;
+  white-space: nowrap;
+  font-size: clamp(13px, 2.25vw, 25px);
+}
+.journey-map-end .icon { width: 1.4em; height: 1.4em; }
+.journey-map-line {
+  position: relative;
+  height: clamp(21px, 3.7vh, 33px);
+  margin-inline: clamp(5px, .85vw, 10px);
+}
+.journey-map-line > svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.journey-map-line > svg path {
+  fill: none;
+  stroke: #b8a68b;
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+.journey-map-line > svg .journey-map-progress { stroke: #a9642f; }
+.journey-map-car {
+  position: absolute;
+  transform: translate(-50%, -69%);
+  font-size: clamp(19px, 3vw, 35px);
+}
+.journey-drawing { display: block; width: 100%; height: 100%; }
+.game-arrival .game-result {
+  padding: clamp(9px, 1.55vh, 16px);
+  row-gap: clamp(8px, 1.4vh, 14px);
+}
+.game-arrival .game-result h2 { font-size: clamp(25px, min(6.2vw, 4.6vh), 46px); }
+.game-arrival .game-result > .icon { width: clamp(34px, 6.25vh, 52px); }
+.game-arrival .game-result-actions { gap: clamp(24px, 2.5vw, 32px); }
+.game-arrival .game-result-actions .action {
+  min-height: clamp(100px, 13.5vh, 130px);
+  font-size: clamp(20px, min(2.7vw, 3.8vh), 33px);
+  padding: 6px;
+  flex-direction: column;
+  gap: 4px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.game-arrival .game-result-actions .icon { font-size: 1.65em; }
+.game-arrival #game-stages { background: #e5eee6; }
+
+@media (orientation: portrait) {
+  #destinations { height: min(53svh, 555px); }
+  #destinations .game-choices {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: minmax(0, 1fr);
+  }
+  #destinations .game-choices[data-count="3"] > :last-child {
+    grid-column: 1 / -1;
+    width: calc((100% - var(--gap)) / 2);
+    justify-self: center;
+  }
+}
+@media (max-width: 460px) {
+  body[data-stage="5"] .exit-target { gap: .2em; padding-inline: 4px; }
+  body[data-stage="5"] .exit-target .icon { font-size: 1.38em; }
+  .journey-map-end { flex-direction: column; gap: 0; }
+  .journey-map-end .icon { width: 1.3em; height: 1.3em; }
+}
+@media (max-width: 600px) {
+  .game-arrival .game-result-actions .action { font-size: clamp(16px, 4.6vw, 22px); padding: 4px 2px; }
+  .game-arrival .game-result-actions .icon { font-size: 1.6em; }
 }

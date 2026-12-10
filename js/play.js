@@ -1,4 +1,5 @@
-import { carParts, carRoute, destinations, loadCar } from './car.js';
+import { carParts, carRoute, destinations, loadCar, paints } from './car.js';
+import { discoverySpots, observeDiscoveries } from './drive-discoveries.js';
 import { createGaze } from './gaze.js';
 import { icon } from './icons.js';
 import { getSettings, readSaved, writeSaved } from './settings.js';
@@ -26,6 +27,7 @@ const header = document.querySelector('.game-top');
 const stageName = document.querySelector('.stage-name');
 const counter = document.querySelector('#gem-counter');
 const gemTotal = document.querySelector('#gem-total');
+const journeyMap = document.querySelector('#journey-map');
 const instruction = document.querySelector('#game-instruction');
 const oreButton = document.querySelector('#ore-target');
 const carButton = document.querySelector('#car-target');
@@ -39,6 +41,10 @@ preloadVoices(Object.values(lines));
 
 let world;
 let studio;
+let currentPlace;
+let planJourney;
+let makeJourneyMap;
+let islandStop;
 let route;
 let level = 0;
 let digging = false;
@@ -55,6 +61,8 @@ let draft;
 let part;
 let partPage;
 let moveFrame;
+let boundaryFrame;
+let exitProgress = 0;
 let collected = readSaved('gems', 0);
 if (!Number.isFinite(collected)) collected = 0;
 
@@ -113,7 +121,10 @@ function updateOre() {
 function setupTargets(magnet = true) {
   gaze.clearTargets();
   gaze.setMagnet(magnet);
-  gaze.addTarget({ id: exit.id, el: exit, label: 'おわり', dwellMagnet: false, onSelect: leave });
+  gaze.addTarget({
+    id: exit.id, el: exit, label: 'おわり', dwellMagnet: false, onSelect: leave,
+    onProgress: (value) => { exitProgress = value; },
+  });
 }
 
 function action(parent, id, label, symbol, callback) {
@@ -131,6 +142,7 @@ function hideTargets() {
 
 function showMenu(page = 0) {
   stopVoice();
+  cancelAnimationFrame(boundaryFrame);
   studio?.destroy();
   studio = undefined;
   world?.destroy();
@@ -138,6 +150,11 @@ function showMenu(page = 0) {
   delete document.body.dataset.stage;
   delete document.body.dataset.renderer;
   delete overlay.dataset.carPhase;
+  delete overlay.dataset.journeyPhase;
+  delete overlay.dataset.from;
+  delete overlay.dataset.to;
+  journeyMap.hidden = true;
+  stageName.hidden = false;
   hideTargets();
   header.hidden = instruction.hidden = overlay.hidden = true;
   menu.hidden = false;
@@ -161,14 +178,17 @@ function showMenu(page = 0) {
   }
 }
 
-async function startStage(number) {
+async function startStage(number, continueSession = false) {
+  studio?.destroy();
+  studio = undefined;
+  delete overlay.dataset.carPhase;
   level = number;
   count = crack = oreAt = part = partPage = 0;
   crackSpoken = oreShown = lightsOn = false;
   draft = { ...ownedCar };
   route = carRoute(level, settings.carSpeed, reducedMotion);
   locations = level === 2 ? searchLocations(settings.useVisibility) : [];
-  lastRest = performance.now();
+  if (!continueSession) lastRest = performance.now();
   menu.hidden = overlay.hidden = instruction.hidden = true;
   overlay.className = '';
   header.hidden = false;
@@ -179,14 +199,21 @@ async function startStage(number) {
   setupTargets(false);
   sayLine(currentStage().start);
 
-  if (number === 4) {
+  if (number === 4 || number === 5) {
     const { createCarStudio } = await import('./car-studio.js');
     studio = createCarStudio(worldElement, {
       reducedMotion,
       fast: pageOptions.get('fast') === '1',
       onRenderer: (mode) => { document.body.dataset.renderer = mode; },
     });
-    showBuilder();
+    if (number === 4) showBuilder();
+    else {
+      ({ createJourneyRoute: planJourney, islandStop } = await import('./journey-route.js'));
+      ({ showJourneyMap: makeJourneyMap } = await import('./journey-map.js'));
+      currentPlace = islandStop;
+      studio.prepareJourney(ownedCar);
+      showDestinations();
+    }
     return;
   }
   const { createWorld } = await rendererPromise;
@@ -212,7 +239,6 @@ async function startStage(number) {
   updateOre();
   if (level <= 2) startOre();
   if (level === 3) startChase();
-  if (level === 5) showDestinations();
 }
 
 function startOre() {
@@ -340,15 +366,26 @@ async function dig() {
 async function collectGem(x, y, next) {
   const index = count++;
   gems(true);
-  const saved = readSaved('gems', collected);
-  collected = (Number.isFinite(saved) ? Math.max(saved, collected) : collected) + 1;
-  writeSaved('gems', collected);
+  saveGem();
   await flyGem(x, y, index);
   gems();
   void playEffect('gem');
-  const afterRest = count === currentStage().goal ? showResult : next;
-  if (performance.now() - lastRest >= restInterval) showResult({ resume: afterRest });
-  else afterRest();
+  atBreak(count === currentStage().goal ? showResult : next);
+}
+
+function saveGem() {
+  const saved = readSaved('gems', collected);
+  collected = (Number.isFinite(saved) ? Math.max(saved, collected) : collected) + 1;
+  writeSaved('gems', collected);
+}
+
+function atBreak(next) {
+  // 「おわり」を見つめていたら、そのゲージが減るまで場面を保つ。
+  if (exitProgress > 0) {
+    boundaryFrame = requestAnimationFrame(() => atBreak(next));
+  } else if (performance.now() - lastRest >= restInterval) {
+    showResult({ resume: next });
+  } else next();
 }
 
 function startChase() {
@@ -403,10 +440,12 @@ function showChoices(id, prompt) {
 
 function showBuilder(announce = false) {
   const step = carParts[part];
+  delete overlay.dataset.carPhase;
+  stageName.textContent = currentStage().label;
   const grid = showChoices('car-builder', step.line);
   if (announce) sayLine(step.line);
-  const paged = step.options.length > 4;
-  const options = paged ? step.options.slice(partPage * 3, partPage * 3 + 3) : step.options;
+  const paged = step.options.length + Number(part > 0) > 4;
+  const options = paged ? step.options.slice(partPage * 2, partPage * 2 + 2) : step.options;
   const cards = options.map(({ id, label }) => {
     const design = { ...draft, [step.key]: id };
     const button = choice(grid, 'part-' + id, label, null, () => {
@@ -414,9 +453,7 @@ function showBuilder(announce = false) {
       part++;
       partPage = 0;
       if (part < carParts.length) {
-        const next = () => showBuilder(true);
-        if (performance.now() - lastRest >= restInterval) showResult({ resume: next });
-        else next();
+        atBreak(() => showBuilder(true));
         return;
       }
       ownedCar = draft;
@@ -426,13 +463,20 @@ function showBuilder(announce = false) {
     return { button, design };
   });
   if (paged) {
-    grid.dataset.columns = 2;
-    const pager = choice(grid, 'car-colors-' + (partPage ? 'prev' : 'next'), partPage ? 'まえ' : 'つぎ',
-      partPage ? 'back' : 'next', () => {
-      partPage = 1 - partPage;
-      showBuilder();
-    });
-    pager.classList.add('color-pager');
+    const label = step.key === 'paint' ? 'ほかの いろ' : 'ほかの かざり';
+    choice(grid, 'car-parts-next', label, 'next', () => {
+      partPage = (partPage + 1) % Math.ceil(step.options.length / 2);
+      atBreak(showBuilder);
+    }).classList.add('part-navigation');
+  }
+  if (part > 0) {
+    choice(grid, 'car-part-back', 'もどる', 'back', () => {
+      part--;
+      const previous = carParts[part];
+      const chosen = previous.options.findIndex(({ id }) => id === draft[previous.key]);
+      partPage = previous.options.length + Number(part > 0) > 4 ? Math.floor(chosen / 2) : 0;
+      atBreak(() => showBuilder(true));
+    }).classList.add('part-navigation');
   }
   grid.dataset.count = grid.childElementCount;
   studio.paintCards(cards, step.key);
@@ -457,57 +501,122 @@ function showCarScene(kind) {
   if (driving) stopVoice();
   else sayLine('g_build_clear');
 
-  studio.start(kind, ownedCar, () => {
+  studio.start(kind, ownedCar, () => atBreak(() => {
+    // ひとやすみの画面が間に入ったときは、ボタンの置き場をもう一度つける（消えたままにならないように）
+    overlay.hidden = false;
+    overlay.className = 'car-scene';
+    if (!actions.isConnected) overlay.replaceChildren(actions);
     overlay.dataset.carPhase = 'ready';
     if (driving) stageName.textContent = 'しまに もどったよ';
     setupTargets();
     gaze.waitForDwellMove();
     actions.hidden = false;
-    if (driving) action(actions, 'car-show-again', 'くるまを みる', 'garage', () => showCarScene('showroom'));
-    else action(actions, 'car-test-drive', 'ためしに はしる', 'car', () => showCarScene('drive'));
+    if (driving) {
+      action(actions, 'car-go-travel', 'この くるまで でかける', 'map', () => { void startStage(5, true); });
+      action(actions, 'car-show-again', 'くるまを みる', 'garage', () => showCarScene('showroom'));
+    } else {
+      action(actions, 'car-test-drive', 'ためしに はしる', 'car', () => showCarScene('drive'));
+      action(actions, 'car-rebuild', 'つくりなおす', 'again', () => {
+        studio.clearScene();
+        part = partPage = 0;
+        draft = { ...ownedCar };
+        atBreak(() => showBuilder(true));
+      });
+    }
     action(actions, 'game-stages', 'あそびを えらぶ', 'grid', () => showMenu(1));
+  }));
+}
+
+function showDestinations(announce = false) {
+  atBreak(() => {
+    delete overlay.dataset.journeyPhase;
+    stageName.hidden = false;
+    stageName.textContent = 'いきさき';
+    const grid = showChoices('destinations', 'g_travel');
+    const choices = destinations.filter((place) => place !== currentPlace);
+    grid.dataset.count = choices.length;
+    for (const place of choices) {
+      choice(grid, 'destination-' + place.id, place.label, place.id, () => travel(place));
+    }
+    if (announce) sayLine('g_travel');
   });
 }
 
-function showDestinations() {
-  const grid = showChoices('destinations', 'g_travel');
-  destinations.forEach((place) => {
-    choice(grid, 'destination-' + place.id, place.label, place.id, () => { void travel(place); });
-  });
-}
-
-async function travel(place) {
+function travel(place) {
+  const route = planJourney(currentPlace.id, place.id);
   setupTargets(false);
+  gaze.waitForDwellMove();
   overlay.hidden = false;
   overlay.className = 'travel-scene';
   overlay.replaceChildren();
-  instruction.hidden = false;
-  sayInstruction('traveling-' + place.id, 'car', place.label + 'に いくよ');
-  const duration = reducedMotion ? 750 : 2600;
-  route.drive(place.stop, performance.now(), duration);
-  await delay(duration + 80);
-  const line = 'g_arrive_' + place.id;
-  sayInstruction(line, place.id, place.label + 'に ついたよ');
-  sayLine(line, { text: place.label + 'に ついたよ' });
-  void playEffect('gem');
-  await delay(780);
-  showResult({ place });
+  overlay.dataset.journeyPhase = 'driving';
+  overlay.dataset.from = route.from;
+  overlay.dataset.to = route.to;
+  instruction.hidden = stageName.hidden = true;
+  sayLine(place === islandStop ? 'g_return_island' : 'g_drive_' + place.id);
+  const showProgress = makeJourneyMap(journeyMap, currentPlace, place, paints[ownedCar.paint][0]);
+  showProgress(0);
+  const spots = discoverySpots(route);
+  const observe = observeDiscoveries(spots, gaze, worldElement, effects, () => {
+    saveGem();
+    void playEffect('soft');
+  }, reducedMotion);
+  let arrived = false;
+  studio.driveTo(route, spots, (seconds, now, points) => {
+    if (seconds < route.duration) {
+      showProgress(route.distanceAt(seconds) / route.length);
+      observe(now, points, ({ y }) => y <= header.getBoundingClientRect().bottom + 12 || exitProgress > 0);
+    } else if (!arrived) {
+      arrived = true;
+      overlay.dataset.journeyPhase = 'arriving';
+      journeyMap.hidden = true;
+      if (place.id === 'school') void playEffect('schoolBell');
+    }
+  }, () => {
+    currentPlace = place;
+    atBreak(showJourneyResult);
+  });
 }
 
-function showResult({ resume, place } = {}) {
+function showJourneyResult() {
+  const returned = currentPlace === islandStop;
+  const line = 'g_arrive_' + currentPlace.id;
+  const text = lines[line]?.text ?? (returned ? 'しまに もどったよ' : currentPlace.label + 'に ついたよ');
+  const box = document.createElement('section');
+  box.id = 'game-clear';
+  box.className = 'panel game-result';
+  box.innerHTML = icon(currentPlace.symbol ?? currentPlace.id);
+  const title = document.createElement('h2');
+  title.textContent = text;
+  const actions = document.createElement('div');
+  actions.className = 'game-result-actions';
+  setupTargets();
+  gaze.waitForDwellMove();
+  action(actions, 'game-again', returned ? 'いきさきを えらぶ' : 'ほかの ばしょへ', 'map',
+    () => showDestinations(true));
+  if (!returned) action(actions, 'game-return', 'しまに かえる', 'home', () => travel(islandStop));
+  action(actions, 'game-stages', 'あそびを えらぶ', 'grid', () => showMenu(1));
+  box.append(title, actions);
+  overlay.replaceChildren(box);
+  overlay.className = 'game-arrival';
+  overlay.dataset.journeyPhase = 'ready';
+  sayLine(line, { text });
+}
+
+function showResult({ resume } = {}) {
   setupTargets();
   gaze.waitForDwellMove();
   overlay.hidden = false;
-  overlay.className = place ? 'game-arrival' : '';
+  overlay.className = '';
   const box = document.createElement('section');
   box.id = resume ? 'game-rest' : 'game-clear';
   box.className = 'panel game-result';
-  box.innerHTML = icon(resume ? 'closed' : place?.id ?? (level === 4 ? 'garage' : 'gem'));
+  box.innerHTML = icon(resume ? 'closed' : level === 4 ? 'garage' : 'gem');
   const title = document.createElement('h2');
-  title.textContent = resume ? 'ひとやすみ' : place ? `${place.label}に ついたよ` : 'できた';
+  title.textContent = resume ? 'ひとやすみ' : 'できた';
   const description = document.createElement('p');
   const line = resume ? 'g_rest' : currentStage().clear;
-  description.textContent = place ? '' : lines[line]?.text ?? '';
+  description.textContent = lines[line]?.text ?? '';
   const actions = document.createElement('div');
   actions.className = 'game-result-actions';
   if (resume) {
@@ -518,10 +627,7 @@ function showResult({ resume, place } = {}) {
     });
     void playEffect('rest');
   } else {
-    action(actions, 'game-again', place ? 'べつの ばしょ' : 'もういちど', 'again', () => {
-      if (place) showDestinations();
-      else void startStage(level);
-    });
+    action(actions, 'game-again', 'もういちど', 'again', () => { void startStage(level); });
   }
   action(actions, 'game-stages', 'あそびを えらぶ', 'grid', () => showMenu(level > 2 ? 1 : 0));
   box.append(title);
@@ -529,7 +635,7 @@ function showResult({ resume, place } = {}) {
   box.append(actions);
   overlay.replaceChildren(box);
   instruction.hidden = true;
-  if (!place) sayLine(line);
+  sayLine(line);
 }
 
 addEventListener('resize', () => {
@@ -539,7 +645,10 @@ addEventListener('resize', () => {
   });
 });
 addEventListener('pagehide', (event) => {
-  if (!event.persisted) studio?.destroy();
+  if (!event.persisted) {
+    cancelAnimationFrame(boundaryFrame);
+    studio?.destroy();
+  }
 });
 const bookmarked = Number(pageOptions.get('stage'));
 if (Number.isInteger(bookmarked) && stages[bookmarked - 1]) void startStage(bookmarked);

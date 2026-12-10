@@ -52,7 +52,8 @@
   "voice": "audio/g_build.m4a"
  },
  "g_shape": {
-  "text": "くるまの かたちを えらぼう"
+  "text": "くるまの かたちを えらぼう",
+  "voice": "audio/g_shape.m4a"
  },
  "g_paint": {
   "text": "いろを えらぼう",
@@ -77,6 +78,30 @@
  "g_travel": {
   "text": "どこに いく？",
   "voice": "audio/g_travel.m4a"
+ },
+ "g_drive_mountain": {
+  "text": "やまへ しゅっぱつ",
+  "voice": "audio/g_drive_mountain.m4a"
+ },
+ "g_drive_sea": {
+  "text": "うみへ しゅっぱつ",
+  "voice": "audio/g_drive_sea.m4a"
+ },
+ "g_drive_town": {
+  "text": "まちへ しゅっぱつ",
+  "voice": "audio/g_drive_town.m4a"
+ },
+ "g_drive_school": {
+  "text": "がっこうへ しゅっぱつ",
+  "voice": "audio/g_drive_school.m4a"
+ },
+ "g_return_island": {
+  "text": "しまに かえろう",
+  "voice": "audio/g_return_island.m4a"
+ },
+ "g_arrive_island": {
+  "text": "しまに もどったよ",
+  "voice": "audio/g_arrive_island.m4a"
  },
  "g_arrive_mountain": {
   "text": "やまに ついたよ",

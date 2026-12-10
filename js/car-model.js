@@ -81,6 +81,7 @@ export function makeCarModel(design, cube = new THREE.BoxGeometry()) {
   }
 
   const wheels = [];
+  let trimFocus;
   for (const x of [-axle, axle]) {
     for (const sign of [-1, 1]) {
       const wheel = new THREE.Group();
@@ -100,15 +101,22 @@ export function makeCarModel(design, cube = new THREE.BoxGeometry()) {
   }
 
   if (design.trim === 'flag') {
+    trimFocus = [cabX - 0.57, roof + 0.61, -0.39];
     piece(alloy, 0.074, 0.99, 0.074, cabX - 0.46, roof + 0.47, -0.39);
     piece(material('#c98b42'), 0.63, 0.34, 0.10, cabX - 0.74, roof + 0.77, -0.39);
     piece(material('#f4ce89'), 0.18, 0.34, 0.105, cabX - 0.57, roof + 0.77, -0.39);
   }
   if (design.trim === 'lights') {
+    trimFocus = [cabX + 0.44, roof + 0.07, 0];
     piece(trim, 0.33, 0.10, 1.25, cabX + 0.38, roof + 0.06, 0);
-    for (const z of [-0.4, 0.4]) piece(light, 0.26, 0.25, 0.33, cabX + 0.44, roof + 0.19, z);
+    const roofLamp = material('#ffd34e', { emissive: '#f9b846', emissiveIntensity: 0.29 });
+    for (const z of [-0.4, 0.4]) {
+      piece(trim, 0.32, 0.32, 0.43, cabX + 0.42, roof + 0.22, z);
+      piece(roofLamp, 0.13, 0.26, 0.36, cabX + 0.57, roof + 0.22, z);
+    }
   }
   if (design.trim === 'cargo') {
+    trimFocus = [cabX - 0.06, roof + 0.10, 0];
     const wood = material('#ab7f51');
     piece(trim, 1.12, 0.09, 1.35, cabX, roof + 0.055, 0);
     piece(wood, 0.79, 0.31, 1.08, cabX - 0.06, roof + 0.24, 0);
@@ -116,13 +124,14 @@ export function makeCarModel(design, cube = new THREE.BoxGeometry()) {
   }
   if (design.trim === 'wing') {
     const height = bus ? roof : 1.39;
+    trimFocus = [-front + 0.35, height + 0.12, 0];
     for (const z of [-0.54, 0.54]) piece(trim, 0.13, 0.30, 0.10, -front + 0.23, height + 0.07, z);
     piece(dark, 0.44, 0.13, 2.04, -front + 0.21, height + 0.26, 0);
     for (const z of [-1.02, 1.02]) piece(bright, 0.43, 0.23, 0.08, -front + 0.21, height + 0.26, z);
   }
 
   return {
-    group, light, radius, wheels,
+    group, light, radius, wheels, trimFocus,
     dispose() {
       rimGeometry.dispose();
       treadGeometry.dispose();

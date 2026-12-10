@@ -12,11 +12,12 @@ const bounds = { x: 58, z: 43 };
 const west = [[0, 6], [-22, 6]];
 const east = [[0, 6], [25, 6]];
 const corners = {
-  mountain: [...west, [-43, 6], [-43, 1], [-46, 1], [-46, -20]],
+  mountain: [...west, [-46, 6], [-46, -20]],
   sea: [...west, [-22, 22], [-26, 22], [-26, 26], [-31, 26], [-31, 29], [-37, 29], [-37, 30], [-45, 30]],
   town: [...east, [34, 6], [34, 2], [42, 2], [42, -18]],
   school: [...east, [25, 25], [29, 25], [29, 29], [43, 29]],
 };
+const coastalLink = [[-22, 22], [-20, 22], [-20, 26], [16, 26], [16, 22], [25, 22]];
 
 function unitSteps(waypoints) {
   const [[startX, startZ], ...rest] = waypoints;
@@ -34,10 +35,34 @@ function unitSteps(waypoints) {
 }
 
 const paths = new Map(Object.entries(corners).map(([id, waypoints]) => [id, unitSteps(waypoints)]));
+const link = unitSteps(coastalLink);
 
 /** 道の中心を1ブロックずつ並べた座標。呼び出しごとに独立した配列を返す。 */
 export function getBigWorldPath(id) {
   return paths.get(id)?.map((point) => ({ ...point })) ?? [];
+}
+
+/** 行き先から別の行き先へは、同じ岸の分岐か南の連絡道路を通る。 */
+export function getBigWorldJourney(from, to) {
+  if (from === 'island') return getBigWorldPath(to);
+  if (to === 'island') return getBigWorldPath(from).reverse();
+  const origin = getBigWorldPath(from);
+  const target = getBigWorldPath(to);
+  const at = (points, { x, z }) => points.findIndex((p) => p.x === x && p.z === z);
+  const westward = (id) => id === 'sea' || id === 'mountain';
+  if (westward(from) === westward(to)) {
+    const junction = target.findLastIndex((point) => at(origin, point) !== -1);
+    return origin.slice(at(origin, target[junction])).reverse().concat(target.slice(junction + 1));
+  }
+  const across = westward(from) ? link : link.slice().reverse();
+  const via = (end, id, points) => {
+    const branch = getBigWorldPath(westward(id) ? 'sea' : 'school');
+    const local = branch.slice(0, at(branch, end) + 1);
+    const junction = local.findLastIndex((point) => at(points, point) !== -1);
+    return points.slice(at(points, local[junction])).reverse().concat(local.slice(junction + 1));
+  };
+  return via(across[0], from, origin)
+    .concat(across.slice(1, -1), via(across.at(-1), to, target).reverse());
 }
 
 export function getBigWorldPathLength(id) {
@@ -64,7 +89,7 @@ const island = (x, z) => x >= -11 && x <= 10 && z >= -11 && z <= 10;
 const adjacent = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const road = new Set();
 const centerLine = new Map();
-for (const points of paths.values()) {
+for (const points of [...paths.values(), link]) {
   points.forEach(({ x, z }, index) => {
     for (let dx = -1; dx <= 1; dx++) {
       for (let dz = -1; dz <= 1; dz++) road.add(key(x + dx, z + dz));
@@ -274,7 +299,19 @@ function makeTerrain(surfaces, details) {
     details.add(x, ROAD_Y + 0.012, z, axis === 'x' ? 0.99 : 0.14, 0.02, axis === 'z' ? 0.99 : 0.14,
       '#e3d7b5', 'plain', false);
   }
-  return (x, z) => cells.get(key(Math.round(x), Math.round(z)))?.y ?? WATER_Y;
+  function cellAt(x, z) {
+    return cells.get(key(Math.round(x), Math.round(z)));
+  }
+  function ground(x, z) {
+    return cellAt(x, z)?.y ?? WATER_Y;
+  }
+  ground.blocksSight = (x, y, z) => {
+    const cell = cellAt(x, z);
+    if (!cell) return y < (island(Math.round(x), Math.round(z)) ? ROAD_Y : WATER_Y);
+    if (cell.tunnel && y < TUNNEL_CEILING - 0.12) return y < ROAD_Y;
+    return y < cell.y + 0.12;
+  };
+  return ground;
 }
 
 function tree(put, x, y, z, height, pine = false) {
@@ -339,7 +376,18 @@ function buildMountain(put, ground) {
   }
   put(-47.82, ROAD_Y, -19.6, 0.25, 0.59, 2.26, '#a29074');
   put(-47.82, ROAD_Y + 0.59, -19.6, 0.47, 0.19, 2.51, '#b09069');
+  put(-50.7, ROAD_Y, -20.3, 5.4, 0.34, 5.1, '#ad885f');
+  for (let i = 0; i < 10; i++) {
+    put(-50.7, ROAD_Y + 0.34, -22.55 + i * 0.5, 5.29, 0.12, 0.48, i % 2 ? '#bd9b6b' : '#ccaa78');
+  }
+  for (const z of [-22.8, -17.8]) fence(put, -50.7, ROAD_Y + 0.46, z, 5.3, 'x');
+  fence(put, -53.25, ROAD_Y + 0.46, -20.3, 4.9, 'z');
+  put(-51.45, ROAD_Y + 0.46, -19.1, 1.8, 0.45, 0.42, '#896448');
 }
+
+export const townLamps = [-14, -8, -2, 5].flatMap((z) => [
+  [44.05, z, -1], ...(z < 0 ? [[39.95, z - 2, 1]] : []),
+]);
 
 function streetlight(put, x, y, z, direction) {
   put(x, y, z, 0.48, 0.2, 0.48, '#9f9380');
@@ -390,10 +438,7 @@ function buildTown(put) {
       }
     }
   }
-  for (const z of [-14, -8, -2, 5]) {
-    streetlight(put, 44.05, y, z, -1);
-    if (z < 0) streetlight(put, 39.95, y, z - 2, 1);
-  }
+  for (const [x, z, direction] of townLamps) streetlight(put, x, y, z, direction);
   crossing(put, 42, -0.4);
   crossing(put, 42, -15.4);
   for (const [x, z, side] of [[44, 0.6, 1], [40, -1.6, -1]]) {
@@ -411,7 +456,7 @@ function buildTown(put) {
   }
 }
 
-function buildSchool(put) {
+function buildSchool(put, journey) {
   const y = ROAD_Y;
   const x = 41;
   const z = 20;
@@ -455,9 +500,15 @@ function buildSchool(put) {
   }
   put(47.9, y, 26.15, 0.57, 0.24, 0.57, '#a29178');
   put(47.9, y + 0.23, 26.15, 0.12, 5.27, 0.12, '#6e766c');
-  put(48.8, y + 4.4, 26.15, 1.73, 0.92, 0.12, '#bf7050');
-  put(48.55, y + 4.68, 26.05, 0.41, 0.4, 0.13, '#efcc86');
-  put(48.55, y + 4.68, 26.25, 0.41, 0.4, 0.13, '#efcc86');
+  if (!journey) {
+    put(48.8, y + 4.4, 26.15, 1.73, 0.92, 0.12, '#bf7050');
+    put(48.55, y + 4.68, 26.05, 0.41, 0.4, 0.13, '#efcc86');
+    put(48.55, y + 4.68, 26.25, 0.41, 0.4, 0.13, '#efcc86');
+  }
+  for (const x of [42.1, 45.9]) {
+    put(x, y, 27.15, 0.65, 1.63, 0.65, '#b49a7b');
+    put(x, y + 1.63, 27.15, 0.78, 0.18, 0.78, '#e1c797');
+  }
   for (const [plantX, plantZ] of [[31, 19], [33, 22], [50, 19], [50, 24], [29, 35]]) {
     tree(put, plantX, y, plantZ, 2.55);
   }
@@ -535,17 +586,27 @@ function movingCoast(scene, cube, materials) {
   parts.add(-0.32, 1.94, 0, 0.58, 0.25, 0.12, '#cf895f', 'solid', false);
   parts.finish();
   scene.add(boat);
-  return (seconds) => {
+  const wakeGroup = new THREE.Group();
+  const wake = batches(wakeGroup, cube, materials);
+  for (let i = 0; i < 5; i++) {
+    const x = -2.09 - i * 0.76;
+    for (const z of [-1, 1]) wake.add(x, 0.035, z * (0.65 + i * 0.19),
+      0.56, 0.025, 0.15, '#8dbbbe', 'plain', false, 0, z * 0.22);
+  }
+  wake.finish();
+  boat.add(wakeGroup);
+  return (seconds, crossing) => {
     waves.forEach((wave, index) => {
       wave.position.z = Math.sin(seconds * 0.62 + index * 1.5) * 0.31;
     });
-    boat.position.set(-47.2 + Math.sin(seconds * 0.24) * 0.34,
-      WATER_Y + Math.sin(seconds * 0.82) * 0.10, 35);
-    boat.rotation.set(0, -0.25, Math.sin(seconds * 0.65) * 0.035);
+    boat.position.set(crossing === undefined ? -47.2 + Math.sin(seconds * 0.24) * 0.34 : -53 + 22 * crossing,
+      WATER_Y + Math.sin(seconds * 0.82) * 0.10, crossing === undefined ? 35 : 38.6);
+    boat.rotation.set(0, crossing === undefined ? -0.25 : 0, Math.sin(seconds * 0.65) * 0.035);
+    wakeGroup.visible = crossing !== undefined;
   };
 }
 
-export function createBigWorld(renderer, { evening = false, coastOnly = false } = {}) {
+export function createBigWorld(renderer, { evening = false, coastOnly = false, journey = false } = {}) {
   renderer.setPixelRatio(Math.min(globalThis.devicePixelRatio || 1, 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -584,20 +645,37 @@ export function createBigWorld(renderer, { evening = false, coastOnly = false } 
   const terrainPaint = new THREE.MeshStandardMaterial({ map, roughness: 0.88, shadowSide: THREE.FrontSide });
   const surfaces = batches(scene, plane, { solid: terrainPaint });
   const details = batches(scene, cube, materials);
-  const put = (x, y, z, w, h, d, tint, material, casts) =>
+  const scenery = new Map();
+  const put = (x, y, z, w, h, d, tint, material, casts) => {
     details.add(x, y + h / 2, z, w, h, d, tint, material, casts);
+    // 木の葉の段（うすい箱）も、カメラの見通しをさえぎる物として数える（山で木の中にカメラが入ったため）
+    if (w < 0.9 || h < 0.35 || d < 0.9) return;
+    const obstacle = { left: x - w / 2, right: x + w / 2, near: z - d / 2, far: z + d / 2,
+      bottom: y, top: y + h };
+    for (let cx = Math.round(obstacle.left); cx <= Math.round(obstacle.right); cx++) {
+      for (let cz = Math.round(obstacle.near); cz <= Math.round(obstacle.far); cz++) {
+        const id = key(cx, cz);
+        if (!scenery.has(id)) scenery.set(id, []);
+        scenery.get(id).push(obstacle);
+      }
+    }
+  };
   const ground = makeTerrain(surfaces, details);
+  const terrainBlocks = ground.blocksSight;
+  ground.blocksSight = (x, y, z) => terrainBlocks(x, y, z) ||
+    !!scenery.get(key(Math.round(x), Math.round(z)))?.some((box) =>
+      x >= box.left && x <= box.right && y >= box.bottom && y <= box.top && z >= box.near && z <= box.far);
   addIslandLand(scene, cube);
   buildMountain(put, ground);
   buildCoast(put);
   if (!coastOnly) {
     buildTown(put);
-    buildSchool(put);
+    buildSchool(put, journey);
   }
   for (const [x, z] of [[-15, -25], [-11, -26], [-8, -21], [-5, -23], [-2, -19], [13, -24], [17, -26],
     [21, -21], [17, -19], [20, -12], [24, -13], [24, -8], [20, 16], [20, 21], [17, 27], [19, 32],
-    [10, 22], [11, 25], [4, 28], [2, 26], [-8, 23], [-12, 20], [-16, 25], [-18, 18], [-27, 14], [-31, 16]]) {
-    tree(put, x, ground(x, z), z, 2.3 + noise(x, z) * 1.15);
+    [10, 22], [11, 25], [5, 32], [2, 26], [-8, 23], [-12, 20], [-16, 25], [-18, 18], [-27, 14], [-31, 16]]) {
+    if (!road.has(key(x, z))) tree(put, x, ground(x, z), z, 2.3 + noise(x, z) * 1.15);
   }
   surfaces.finish();
   details.finish();
@@ -647,5 +725,5 @@ export function createBigWorld(renderer, { evening = false, coastOnly = false } 
     sun.shadow.dispose();
     scene.clear();
   }
-  return { scene, update, render, dispose };
+  return { scene, update, render, dispose, ground };
 }

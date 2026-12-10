@@ -8,7 +8,7 @@ export const carParts = [
   { key: 'paint', line: 'g_paint', options: [
     { id: 'red', label: 'あか' }, { id: 'blue', label: 'あお' },
     { id: 'green', label: 'みどり' }, { id: 'yellow', label: 'きいろ' },
-    { id: 'white', label: 'しろ' }, { id: 'orange', label: 'だいだい' },
+    { id: 'white', label: 'しろ' }, { id: 'orange', label: 'オレンジ' },
   ] },
   { key: 'tires', line: 'g_tires', options: [
     { id: 'regular', label: 'ふつう' }, { id: 'wide', label: 'おおきい' }, { id: 'trail', label: 'ごつごつ' },
@@ -43,7 +43,7 @@ export const destinations = [
   { id: 'school', label: 'がっこう', stop: 8.3, svgStop: 14 },
 ];
 
-export function carDrawing(car) {
+export function carDrawing(car, detail) {
   const [paint, top, side] = paints[car.paint];
   const bus = car.shape === 'bus';
   const truck = car.shape === 'truck';
@@ -54,7 +54,7 @@ export function carDrawing(car) {
     ${car.tires === 'trail' ? `<path stroke="#c6ad88" stroke-width="1.6" d="M${x - 9} ${y - 4}l4-1m8 9 4-1"/>` : ''}`).join('');
   const trim = {
     flag: '<path stroke="#65533d" stroke-width="3" d="M62 47V12"/><path fill="#edac4a" d="M62 12h24l-7 7 7 7H62Z"/>',
-    lights: '<path fill="#665944" d="m68 41 20 8v-9l-20-8Z"/><path fill="#ffe0a1" d="m71 39 4 2v-4l-4-2Zm9 4 5 2v-4l-5-2Z"/>',
+    lights: '<path fill="#665944" d="m66 41 24 10V37L66 27Z"/><path fill="#ffe05e" d="m68 37 8 4v-7l-8-4Zm12 5 8 4v-7l-8-4Z"/>',
     cargo: '<path fill="#bb9265" d="m57 38 13-8 22 9-13 9Z"/><path fill="#9c7048" d="m57 38 22 10v5L57 44Zm22 10 13-9v5l-13 9Z"/>',
     wing: `<path stroke="#554637" stroke-width="4" d="M26 70v-14m23 3V45"/><path fill="${side}" d="m19 57 30-19 11 5-30 19Z"/>`,
   }[car.trim];
@@ -70,7 +70,11 @@ export function carDrawing(car) {
         <path fill="#abd3d6" d="m112 50-24 17v19l24-18Z"/>
         <path d="m69 60 0 17"/>
       </g>`;
-  return `<svg class="icon car-drawing" viewBox="0 0 170 134" aria-hidden="true" focusable="false">
+  const viewBox = detail === 'tires' ? '20 63 96 69'
+    : detail === 'trim' ? car.trim === 'wing' ? '6 29 91 66'
+      : car.trim === 'flag' ? '29 6 100 72' : truck ? '65 20 89 63' : '34 20 92 65'
+      : '0 0 170 134';
+  return `<svg class="icon car-drawing" viewBox="${viewBox}" aria-hidden="true" focusable="false">
     <g stroke="#4c3627" stroke-width="2.5" stroke-linejoin="round">
       <path stroke="none" fill="#59412930" d="m9 89 51-36 99 38-53 34Z"/>
       <path fill="${top}" d="m18 64 43-28 86 34-43 29Z"/>

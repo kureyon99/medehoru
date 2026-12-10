@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import { makeCarModel } from './car-model.js';
 import { carDrawing } from './car.js';
 import { createCarSceneSvg } from './car-scene-svg.js';
+import { createDestinationDrive } from './destination-drive.js';
+import { arrivalSeconds, islandArrivalSeconds } from './journey-route.js';
+import { createJourneySvg } from './journey-svg.js';
 import { createShowroom, studioLights } from './showroom.js';
 import { createTestDrive, driveSeconds } from './test-drive.js';
 
@@ -24,21 +27,20 @@ export function createCarStudio(view, { reducedMotion, fast, onRenderer }) {
   let elapsed;
   let seconds;
   let done;
+  let onFrame;
   let thumbnails = [];
 
   function paintCards(cards, part) {
     thumbnails = [];
     const drawables = cards.map(({ button, design }) => {
-      button.insertAdjacentHTML('afterbegin', carDrawing(design));
+      button.insertAdjacentHTML('afterbegin', carDrawing(design, part));
       return { picture: button.firstElementChild, design };
     });
     if (!renderer) return;
     const preview = new THREE.Scene();
     studioLights(preview);
     const camera = new THREE.OrthographicCamera(-3.18, 3.18, 2.27, -2.27, 0.3, 28);
-    if (part === 'trim') camera.position.set(-6.4, 5.35, 8.1);
-    else camera.position.set(6.4, 4.6, 8.1);
-    camera.lookAt(0, 1.32, 0);
+    const focus = new THREE.Vector3();
     const cube = new THREE.BoxGeometry();
     renderer.setPixelRatio(1);
     renderer.setSize(392, 280, false);
@@ -53,6 +55,22 @@ export function createCarStudio(view, { reducedMotion, fast, onRenderer }) {
       const drawing = thumbnail.getContext('2d');
       if (!drawing) continue;
       const car = makeCarModel(design, cube);
+      focus.set(0, 1.37, 0);
+      camera.position.set(6.4, 3.7, 8.1);
+      camera.zoom = 1;
+      if (part === 'tires') {
+        focus.copy(car.wheels[3].position);
+        focus.y += 0.22;
+        camera.position.set(3.15, 1.62, 8.7);
+        camera.zoom = 2.45;
+      } else if (part === 'trim') {
+        focus.fromArray(car.trimFocus);
+        camera.position.set(design.trim === 'wing' ? -6.2 : 6.6, 5.3, 7.3);
+        camera.zoom = 2.1;
+      }
+      camera.position.add(focus);
+      camera.lookAt(focus);
+      camera.updateProjectionMatrix();
       preview.add(car.group);
       renderer.render(preview, camera);
       drawing.drawImage(canvas, 0, 0);
@@ -89,7 +107,10 @@ export function createCarStudio(view, { reducedMotion, fast, onRenderer }) {
     for (const { picture, thumbnail } of thumbnails) thumbnail.replaceWith(picture);
     thumbnails = [];
     if (!active) return;
-    scene = createCarSceneSvg(view, active.kind, active.design, reducedMotion);
+    scene = active.kind === 'journey'
+      ? createJourneySvg(view, active.design, reducedMotion)
+      : createCarSceneSvg(view, active.kind, active.design, reducedMotion);
+    if (active.route) scene.setRoute(active.route, active.spots);
     resize();
   }
 
@@ -100,8 +121,9 @@ export function createCarStudio(view, { reducedMotion, fast, onRenderer }) {
       elapsed += Math.min(100, Math.max(0, now - (previous ?? now)));
       previous = now;
       const progress = Math.min(1, elapsed / active.duration);
-      seconds = progress * active.seconds;
+      seconds = active.timeAt ? active.timeAt(Math.min(elapsed, active.duration)) : progress * active.seconds;
       scene.render(seconds, now);
+      onFrame?.(seconds, now, scene.getDiscoveries?.());
       if (progress === 1) {
         done();
         return;
@@ -118,6 +140,7 @@ export function createCarStudio(view, { reducedMotion, fast, onRenderer }) {
     const duration = fast ? (kind === 'drive' ? 2600 : 2200) : (total || 2) * 1000;
     active = { kind, design, seconds: total, duration };
     done = onDone;
+    onFrame = undefined;
     previous = undefined;
     elapsed = seconds = 0;
     if (renderer) {
@@ -136,11 +159,52 @@ export function createCarStudio(view, { reducedMotion, fast, onRenderer }) {
     frame = requestAnimationFrame(animate);
   }
 
+  function prepareJourney(design) {
+    active = { kind: 'journey', design };
+    seconds = 0;
+    if (renderer) {
+      try {
+        scene = createDestinationDrive(view, renderer, design, reducedMotion);
+      } catch {
+        dropRenderer();
+        onRenderer('svg');
+      }
+    }
+    if (!renderer) scene = createJourneySvg(view, design, reducedMotion);
+    resize();
+  }
+
+  function driveTo(route, spots, update, onDone) {
+    cancelAnimationFrame(frame);
+    const settle = route.to === 'island' ? islandArrivalSeconds : arrivalSeconds;
+    const driveMs = fast ? 3300 : route.duration * 1000;
+    const settleMs = fast ? 1700 : settle * 1000;
+    Object.assign(active, {
+      route, spots, duration: driveMs + settleMs,
+      timeAt: (ms) => ms < driveMs ? route.duration * ms / driveMs
+        : route.duration + settle * (ms - driveMs) / settleMs,
+    });
+    done = onDone;
+    onFrame = update;
+    previous = undefined;
+    elapsed = seconds = 0;
+    scene.setRoute(route, spots);
+    frame = requestAnimationFrame(animate);
+  }
+
   canvas.addEventListener('webglcontextlost', lost);
   window.addEventListener('resize', resize);
   return {
     paintCards,
     start,
+    prepareJourney,
+    driveTo,
+    clearScene() {
+      cancelAnimationFrame(frame);
+      scene?.dispose();
+      scene = active = undefined;
+      view.replaceChildren();
+    },
     destroy() {
       cancelAnimationFrame(frame);
       window.removeEventListener('resize', resize);
