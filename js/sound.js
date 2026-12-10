@@ -6,6 +6,7 @@ const tones = {
   beep: [[710, 690, 0, 0.16, 0.12, 'sine']],
   gem: [[625, 625, 0, 0.18, 0.15, 'sine'], [835, 835, 0.072, 0.21, 0.11, 'sine']],
   rest: [[330, 330, 0, 0.31, 0.12, 'sine'], [262, 262, 0.22, 0.4, 0.10, 'sine']],
+  soft: [[300, 280, 0, 0.12, 0.08, 'sine']],
 };
 // 8 kHz、8 bit、1サンプルの無音 WAV。音量を変えずに再生を準備する。
 const silentWav = 'data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQEAAACAAA==';

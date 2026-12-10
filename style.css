@@ -116,7 +116,7 @@ button.panel:active { box-shadow: 0 3px 0 var(--shadow); }
   height: 100svh;
   padding: clamp(12px, 2.3vh, 22px) var(--pad) clamp(16px, 3.5vh, 34px);
 }
-.talk-nav { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: var(--gap); }
+.talk-nav { display: grid; grid-template-columns: 1.25fr 1fr 1fr 1fr; gap: var(--gap); }
 .nav-tile, .action {
   display: flex;
   align-items: center;
@@ -273,7 +273,8 @@ button.panel:active { box-shadow: 0 3px 0 var(--shadow); }
   .home-tile .icon { width: 38vw; max-height: 26vh; margin-bottom: 0; }
   .home-tile span { font-size: clamp(30px, 10vw, 54px); white-space: nowrap; }
   .home-tile::before, .home-tile::after { display: none; }
-  .nav-tile { flex-direction: column; gap: 2px; font-size: clamp(14px, 4.2vw, 20px); white-space: nowrap; padding: 6px 2px; }
+  .talk-nav { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .nav-tile { flex-direction: column; gap: 2px; font-size: clamp(12px, 3.6vw, 18px); white-space: nowrap; padding: 6px 2px; min-width: 0; letter-spacing: 0; }
   .nav-tile .icon { font-size: 1.7em; }
 }
 
@@ -337,3 +338,76 @@ button.panel:active { box-shadow: 0 3px 0 var(--shadow); }
   background-size: 7px 7px, 7px 7px;
   background-repeat: no-repeat;
 }
+
+/* ---- もじばん ---- */
+body.moji {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  gap: clamp(8px, 1.4vh, 14px);
+  height: 100vh;
+  height: 100dvh;
+  grid-template-columns: minmax(0, 1fr);
+  padding: clamp(10px, 1.8vh, 18px) var(--pad);
+  overflow: hidden;
+}
+body.moji > * { min-width: 0; }
+.moji-text { display: flex; align-items: center; height: clamp(72px, 14vh, 124px); padding: 6px 22px; background: var(--paper); }
+.moji-output { width: 100%; margin: 0; font-size: clamp(28px, 6.2vh, 58px); font-weight: 800; letter-spacing: .06em; line-height: 1.2; overflow-wrap: anywhere; overflow: hidden; }
+.moji-output::after { content: ""; display: inline-block; width: .08em; height: .9em; margin-left: .06em; vertical-align: -.08em; background: var(--orange); }
+.moji-output.empty { font-size: clamp(16px, 3vh, 26px); color: #8b745a; letter-spacing: 0; }
+.moji-output.empty::after { display: none; }
+.moji-board { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); grid-template-rows: repeat(5, minmax(0, 1fr)); gap: clamp(3px, .6vw, 7px); min-height: 0; }
+.moji-cell {
+  display: grid; place-items: center; min-width: 0; min-height: 0;
+  border: 2px solid #cdb995; border-radius: 9px; background: #fffaf0;
+  font-size: clamp(18px, min(7vh, 4.4vw), 56px); font-weight: 800; line-height: 1; color: var(--ink);
+  user-select: none; -webkit-user-select: none;
+}
+.moji-cell.alt { background: #f6efdf; }
+.moji-cell.mark-light { background: #eef3e5; }
+.moji-cell.mark { background: #f8e8c4; }
+.moji-cell.word { font-size: clamp(9px, min(2.7vh, 1.45vw), 22px); letter-spacing: -.02em; white-space: nowrap; overflow: hidden; }
+.moji-cell.off, .moji-zoom-cell.off { color: #7d6a52; }
+.moji-cell.blank { background: transparent; border-style: dashed; border-color: #e2d5bb; }
+.moji-preview { position: fixed; z-index: 30; opacity: 0; pointer-events: none; transition: opacity .15s; }
+.moji-preview svg { width: 100%; height: 100%; overflow: visible; display: block; }
+.moji-preview rect { fill: none; vector-effect: non-scaling-stroke; }
+.moji-preview-track { stroke: #4a3220; stroke-width: 7; opacity: .55; }
+.moji-preview-arc { stroke: #f2a93b; stroke-width: 7; stroke-dasharray: 100; stroke-dashoffset: 100; stroke-linecap: round; }
+.moji-suggest { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); min-height: clamp(52px, 9vh, 78px); }
+.moji-chip { font-size: clamp(18px, 3.6vh, 32px); background: #eef3e5; white-space: nowrap; overflow: hidden; }
+.moji-actions { display: grid; grid-template-columns: minmax(0, 1.3fr) repeat(4, minmax(0, 1fr)); gap: var(--gap); min-height: clamp(60px, 12vh, 106px); }
+.moji-action { flex-direction: column; gap: 2px; white-space: nowrap; overflow: hidden; min-width: 0; font-size: clamp(14px, min(2.8vh, 2vw), 26px); }
+.moji-action .icon { font-size: 1.5em; }
+#moji-say { background: #f8e8c4; }
+.moji-action.armed { background: #f2c38a; border-color: #b45b0c; }
+.moji-zoom-backdrop { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; background: rgba(239, 228, 207, .86); }
+.moji-zoom-hint { position: fixed; left: 50%; transform: translateX(-50%); z-index: 42; margin: 0; padding: 6px 16px; border-radius: 10px; background: #fff9ed; border: 2px solid #cdb995; font-size: clamp(16px, 2.6vh, 24px); font-weight: 800; color: var(--ink); white-space: nowrap; max-width: calc(100vw - 24px); overflow: hidden; }
+.moji-zoom-cell {
+  position: fixed; z-index: 41; display: grid; place-items: center;
+  border: 4px solid var(--edge); border-radius: 18px; background: #fffaf0; box-shadow: 0 6px 0 var(--shadow);
+  font-weight: 800; line-height: 1; color: var(--ink); user-select: none; -webkit-user-select: none;
+}
+.moji-zoom-cell.blank { background: transparent; border-style: dashed; border-color: #d9c8a6; box-shadow: none; }
+@media (max-width: 600px) and (orientation: portrait) {
+  .moji-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .moji-suggest { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .moji-action { font-size: 16px; }
+  .moji-chip { font-size: 13px; padding: 4px; }
+  .moji-output.empty { font-size: 14px; white-space: normal; }
+}
+
+.field select { width: 100%; max-width: 100%; min-width: 0; }
+
+.moji-zoom-cell > span { position: relative; z-index: 1; }
+.moji-cell-ring { position: absolute; inset: -4px; width: calc(100% + 8px); height: calc(100% + 8px); pointer-events: none; overflow: visible; }
+.moji-cell-ring rect { fill: none; stroke: #f2a93b; stroke-width: 9; stroke-dasharray: 100; stroke-dashoffset: 100; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.moji-zoom-cell.looked { border-color: #d9822b; box-shadow: 0 0 0 6px #f8d9a8, 0 6px 0 var(--shadow); }
+.moji-rest-cover { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; align-content: center; gap: 24px; background: rgba(239, 228, 207, .94); }
+.moji-rest-cover p { margin: 0; font-size: clamp(24px, 5vh, 44px); font-weight: 800; color: var(--ink); }
+.moji-resume { width: min(70vw, 520px); height: min(34vh, 260px); font-size: clamp(28px, 6vh, 56px); background: #f8e8c4; }
+/* つたえるの上の帯：4つになっても、ことばを途中で折らない */
+.nav-tile { white-space: nowrap; min-width: 0; }
+.talk-nav .nav-tile { font-size: clamp(15px, min(2.7vw, 4.4vh), 34px); }
+.moji-move-hint { position: fixed; z-index: 31; transform: translateX(-50%); margin: 0; padding: 4px 12px; border-radius: 9px; background: #fff9ed; border: 2px solid #cdb995; font-size: clamp(14px, 2.4vh, 20px); font-weight: 800; color: var(--ink); white-space: nowrap; pointer-events: none; }
+.moji-move-hint[hidden] { display: none; }

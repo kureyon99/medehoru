@@ -1,0 +1,55 @@
+import { carDrawing } from './car.js';
+import { getBigWorldPath } from './bigworld.js';
+import { drivePosition } from './test-drive.js';
+
+export function createCarSceneSvg(view, kind, design, reducedMotion) {
+  const decoration = kind === 'showroom' ? `
+    <div class="svg-showroom" aria-hidden="true">
+      <div class="svg-turntable"></div>${carDrawing(design)}
+    </div>` : `
+    <svg class="svg-drive" viewBox="0 0 640 420" aria-hidden="true">
+      <path fill="#96b7ac" d="M13 70 545 51 624 112 624 361 563 408 25 401 13 360Z"/>
+      <path fill="#c8c397" d="M13 70 363 58 402 104 392 182 404 232 364 332 252 346 198 400 25 401 13 360Z"/>
+      <path fill="#dfc695" d="M13 245 318 239 359 286 316 328 244 346 198 400 25 401 13 360Z"/>
+      <path fill="#79965f" d="M441 95h158v157H441zM34 95h278v61H34z"/>
+      <path fill="#8eaa70" d="M441 95h158v132H441zM34 80h278v72H34z"/>
+      <path fill="none" stroke="#747477" stroke-width="23" stroke-linecap="round" stroke-linejoin="round" class="svg-drive-road"/>
+      <path fill="none" stroke="#e8d6b1" stroke-width="2" stroke-dasharray="10 10" class="svg-drive-stripe"/>
+      <path fill="#af684f" d="M53 303h29l-8-12H61z"/>
+      <path fill="#f5e2bf" d="M56 303h23v46H56z"/><path fill="#af684f" d="M56 316h23v9H56z"/>
+      <path fill="#a47553" d="M493 154h38v30h-38z"/><path fill="#be8b5f" d="M485 154l25-16 28 16z"/>
+      <g class="svg-drive-marker"/>
+    </svg>`;
+  view.innerHTML = decoration;
+  if (kind === 'showroom') {
+    const car = view.querySelector('.car-drawing');
+    return {
+      render(seconds) {
+        if (!reducedMotion) car.style.transform = `scale(${1 + 0.065 * (1 - Math.cos(seconds * 0.26))})`;
+      },
+      resize() {},
+      dispose() { view.replaceChildren(); },
+    };
+  }
+  const x = (value) => 524 + value * 9.7;
+  const z = (value) => 129 + value * 7.1;
+  const path = getBigWorldPath('sea').map((point, i) => `${i ? 'L' : 'M'}${x(point.x)} ${z(point.z)}`).join(' ');
+  for (const road of view.querySelectorAll('.svg-drive-road, .svg-drive-stripe')) road.setAttribute('d', path);
+  const marker = view.querySelector('.svg-drive-marker');
+  marker.innerHTML = carDrawing(design);
+  const car = marker.firstElementChild;
+  car.classList.remove('icon');
+  car.setAttribute('width', 90);
+  car.setAttribute('height', 71);
+  car.setAttribute('x', -45);
+  car.setAttribute('y', -53);
+  const position = {};
+  return {
+    render(seconds) {
+      drivePosition(seconds, position);
+      marker.setAttribute('transform', `translate(${x(position.x)} ${z(position.z)})`);
+    },
+    resize() {},
+    dispose() { view.replaceChildren(); },
+  };
+}

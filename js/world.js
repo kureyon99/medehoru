@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { destinations, paints } from './car.js';
+import { destinations } from './car.js';
+import { makeCarModel } from './car-model.js';
 import { oreCenter } from './visibility.js';
 
 export const gemColors = ['#4fc3c8', '#f2b950', '#e68860'];
@@ -124,6 +125,12 @@ function buildLand(scene, cube, materials) {
   }
 }
 
+// 島の形・道の高さ・模様を、広い世界でも同じものにする。
+export function addIslandLand(scene, cube) {
+  seed = 7;
+  buildLand(scene, cube, getMaterials());
+}
+
 function box(cube, group, mat, dimensions, position, shadow = true) {
   const mesh = new THREE.Mesh(cube, mat);
   mesh.scale.set(...dimensions);
@@ -132,42 +139,6 @@ function box(cube, group, mat, dimensions, position, shadow = true) {
   mesh.receiveShadow = shadow;
   group.add(mesh);
   return mesh;
-}
-
-function makeCar(cube, design) {
-  const car = new THREE.Group();
-  const paint = color(paints[design.paint][0]);
-  const windowColor = color('#83c5d5');
-  const roof = color('#f7ead1');
-  const rubber = color('#33302a');
-  const metal = color(design.tires === 'trail' ? '#bc8c47' : '#bdb6a6');
-  const light = color('#f7ead1');
-  const tire = design.tires === 'regular' ? 0.76 : 0.94;
-  box(cube, car, paint, [3.55, 0.78, 1.75], [0, 0.76, 0]);
-  box(cube, car, roof, [1.78, 0.73, 1.56], [-0.28, 1.47, 0]);
-  box(cube, car, windowColor, [1.81, 0.43, 1.59], [-0.28, 1.45, 0]);
-  box(cube, car, rubber, [0.16, 0.3, 1.55], [1.82, 0.73, 0]);
-  for (const z of [-0.59, 0.59]) box(cube, car, light, [0.16, 0.24, 0.29], [1.82, 0.99, z]);
-  for (const x of [-1.05, 1.05]) {
-    for (const z of [-0.92, 0.92]) {
-      box(cube, car, rubber, [tire, tire, 0.4], [x, tire / 2, z]);
-      box(cube, car, metal, [0.35, 0.35, 0.43], [x, tire / 2, z]);
-      if (design.tires === 'trail') {
-        for (const offset of [-0.31, 0.31]) box(cube, car, rubber, [0.19, 0.2, 0.49], [x + offset, 0.53, z]);
-      }
-    }
-  }
-  if (design.trim === 'flag') {
-    box(cube, car, metal, [0.1, 1.48, 0.1], [-1.32, 1.69, 0.55]);
-    box(cube, car, color('#e9a447'), [0.72, 0.42, 0.12], [-0.99, 2.22, 0.55]);
-  }
-  if (design.trim === 'lights') {
-    for (const z of [-0.38, 0.38]) box(cube, car, light, [0.27, 0.24, 0.32], [0.33, 1.94, z]);
-  }
-  if (design.trim === 'cargo') {
-    box(cube, car, color('#b28b62'), [0.68, 0.48, 1.16], [-1.4, 1.28, 0]);
-  }
-  return { car, light };
 }
 
 function addScenery(scene, cube, stage) {
@@ -293,7 +264,6 @@ export function createWorld(container, { size, reducedMotion, onLost, stage, des
   const canvas = document.createElement('canvas');
   const context = canvas.getContext('webgl2', { alpha: true, antialias: true });
   if (!context) return null;
-  seed = 7;
   const renderer = new THREE.WebGLRenderer({ canvas, context, alpha: true, antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
@@ -329,12 +299,11 @@ export function createWorld(container, { size, reducedMotion, onLost, stage, des
   ground.receiveShadow = true;
   scene.add(ground);
   const cube = new THREE.BoxGeometry();
-  buildLand(scene, cube, getMaterials());
+  addIslandLand(scene, cube);
   addScenery(scene, cube, stage);
   const clouds = makeClouds(scene, cube);
-  const { car, light } = makeCar(cube, design);
+  const { group: car, light } = makeCarModel(design, cube);
   if (stage === 3) car.scale.setScalar(1.7);
-  const paintsAtStart = car.children[0].material;
   scene.add(car);
   const area = new THREE.Group();
   area.position.set(0.6, 0, -0.85);
@@ -498,13 +467,6 @@ export function createWorld(container, { size, reducedMotion, onLost, stage, des
     destroy,
     getRect: () => rect,
     getCarRect: () => carRect,
-    setCar(design) {
-      // The builder shows the full parts on cards and on its preview.
-      if (stage === 4) {
-        paintsAtStart.color.set(paints[design.paint][0]);
-        dirty = true;
-      }
-    },
     setLights(on) {
       lightLevel = on ? 0.34 : 0;
       dirty = true;

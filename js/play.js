@@ -1,4 +1,4 @@
-import { carDrawing, carParts, carRoute, destinations, loadCar } from './car.js';
+import { carParts, carRoute, destinations, loadCar } from './car.js';
 import { createGaze } from './gaze.js';
 import { icon } from './icons.js';
 import { getSettings, readSaved, writeSaved } from './settings.js';
@@ -11,10 +11,11 @@ const stages = [
   { label: 'ほる', symbol: 'pick', start: 'g_dig', clear: 'g_clear', goal: 3 },
   { label: 'さがす', symbol: 'search', start: 'g_search', clear: 'g_search_clear', goal: 6 },
   { label: 'おいかける', symbol: 'car', start: 'g_chase', clear: 'g_chase_clear', goal: 3 },
-  { label: 'えらぶ', symbol: 'garage', start: 'g_build', clear: 'g_build_clear' },
+  { label: 'えらぶ', symbol: 'garage', start: 'g_shape', clear: 'g_build_clear' },
   { label: 'いきさき', symbol: 'map', start: 'g_travel' },
 ];
 const settings = getSettings();
+const pageOptions = new URLSearchParams(location.search);
 document.body.dataset.size = settings.size;
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const gaze = createGaze({ settings });
@@ -37,6 +38,7 @@ const lines = await fetch('./data/lines.json')
 preloadVoices(Object.values(lines));
 
 let world;
+let studio;
 let route;
 let level = 0;
 let digging = false;
@@ -51,6 +53,7 @@ let lastRest;
 let ownedCar = loadCar();
 let draft;
 let part;
+let partPage;
 let moveFrame;
 let collected = readSaved('gems', 0);
 if (!Number.isFinite(collected)) collected = 0;
@@ -117,10 +120,8 @@ function action(parent, id, label, symbol, callback) {
   return addButton(gaze, parent, { id, label, symbol, className: 'panel action' }, callback);
 }
 
-function choice(parent, id, label, symbol, callback, drawing) {
-  const button = addButton(gaze, parent, { id, label, symbol, className: 'panel game-choice' }, callback);
-  if (drawing) button.insertAdjacentHTML('afterbegin', drawing);
-  return button;
+function choice(parent, id, label, symbol, callback) {
+  return addButton(gaze, parent, { id, label, symbol, className: 'panel game-choice' }, callback);
 }
 
 function hideTargets() {
@@ -130,10 +131,13 @@ function hideTargets() {
 
 function showMenu(page = 0) {
   stopVoice();
+  studio?.destroy();
+  studio = undefined;
   world?.destroy();
   world = undefined;
   delete document.body.dataset.stage;
   delete document.body.dataset.renderer;
+  delete overlay.dataset.carPhase;
   hideTargets();
   header.hidden = instruction.hidden = overlay.hidden = true;
   menu.hidden = false;
@@ -159,7 +163,7 @@ function showMenu(page = 0) {
 
 async function startStage(number) {
   level = number;
-  count = crack = oreAt = part = 0;
+  count = crack = oreAt = part = partPage = 0;
   crackSpoken = oreShown = lightsOn = false;
   draft = { ...ownedCar };
   route = carRoute(level, settings.carSpeed, reducedMotion);
@@ -175,6 +179,16 @@ async function startStage(number) {
   setupTargets(false);
   sayLine(currentStage().start);
 
+  if (number === 4) {
+    const { createCarStudio } = await import('./car-studio.js');
+    studio = createCarStudio(worldElement, {
+      reducedMotion,
+      fast: pageOptions.get('fast') === '1',
+      onRenderer: (mode) => { document.body.dataset.renderer = mode; },
+    });
+    showBuilder();
+    return;
+  }
   const { createWorld } = await rendererPromise;
   const options = { size: settings.size, reducedMotion, stage: level, design: draft, route, onLost: fallback };
   function fallback() {
@@ -198,7 +212,6 @@ async function startStage(number) {
   updateOre();
   if (level <= 2) startOre();
   if (level === 3) startChase();
-  if (level === 4) showBuilder();
   if (level === 5) showDestinations();
 }
 
@@ -365,7 +378,7 @@ async function rewardFromCar() {
   await collectGem(left + width / 2, top + height / 2, startChase);
 }
 
-function showChoices(id, prompt, preview) {
+function showChoices(id, prompt) {
   overlay.hidden = false;
   overlay.className = 'game-choices-overlay';
   const box = document.createElement('section');
@@ -373,13 +386,12 @@ function showChoices(id, prompt, preview) {
   box.className = 'choice-screen';
   const title = document.createElement('h2');
   title.textContent = lines[prompt]?.text ?? ({
-    g_paint: 'いろを えらぼう', g_tires: 'タイヤを えらぼう', g_trim: 'かざりを えらぼう',
-    g_save_car: 'この くるまで いい？', g_travel: 'どこに いく？',
+    g_shape: 'くるまの かたちを えらぼう', g_paint: 'いろを えらぼう',
+    g_tires: 'タイヤを えらぼう', g_trim: 'かざりを えらぼう', g_travel: 'どこに いく？',
   })[prompt];
   const head = document.createElement('header');
   head.className = 'choice-heading';
   head.append(title);
-  if (preview) head.insertAdjacentHTML('beforeend', preview);
   const grid = document.createElement('div');
   grid.className = 'game-choices';
   box.append(head, grid);
@@ -389,34 +401,71 @@ function showChoices(id, prompt, preview) {
   return grid;
 }
 
-function showBuilder() {
-  world.setCar(draft);
+function showBuilder(announce = false) {
   const step = carParts[part];
-  const grid = showChoices('car-builder', step?.line ?? 'g_save_car', carDrawing(draft));
-  grid.dataset.confirm = String(!step);
-  if (!step) {
-    choice(grid, 'car-done', 'できた', 'finish', () => {
-      ownedCar = draft;
-      writeSaved('car', ownedCar);
-      showResult();
-    });
-    choice(grid, 'car-edit', 'えらびなおす', 'again', () => {
-      part = 0;
-      showBuilder();
-    });
-    sayLine('g_save_car');
-    return;
-  }
-  if (part > 0) sayLine(step.line);
-  step.options.forEach(({ id, label }) => {
+  const grid = showChoices('car-builder', step.line);
+  if (announce) sayLine(step.line);
+  const paged = step.options.length > 4;
+  const options = paged ? step.options.slice(partPage * 3, partPage * 3 + 3) : step.options;
+  const cards = options.map(({ id, label }) => {
     const design = { ...draft, [step.key]: id };
     const button = choice(grid, 'part-' + id, label, null, () => {
       draft = design;
       part++;
-      if (performance.now() - lastRest >= restInterval) showResult({ resume: showBuilder });
-      else showBuilder();
-    }, carDrawing(design));
-    button.setAttribute('aria-pressed', String(draft[step.key] === id));
+      partPage = 0;
+      if (part < carParts.length) {
+        const next = () => showBuilder(true);
+        if (performance.now() - lastRest >= restInterval) showResult({ resume: next });
+        else next();
+        return;
+      }
+      ownedCar = draft;
+      writeSaved('car', ownedCar);
+      showCarScene('showroom');
+    });
+    return { button, design };
+  });
+  if (paged) {
+    grid.dataset.columns = 2;
+    const pager = choice(grid, 'car-colors-' + (partPage ? 'prev' : 'next'), partPage ? 'まえ' : 'つぎ',
+      partPage ? 'back' : 'next', () => {
+      partPage = 1 - partPage;
+      showBuilder();
+    });
+    pager.classList.add('color-pager');
+  }
+  grid.dataset.count = grid.childElementCount;
+  studio.paintCards(cards, step.key);
+}
+
+function showCarScene(kind) {
+  const driving = kind === 'drive';
+  const caption = driving ? 'ためしに はしる' : 'できた くるま';
+  stageName.textContent = caption;
+  instruction.hidden = true;
+  overlay.hidden = false;
+  overlay.className = 'car-scene';
+  overlay.dataset.carPhase = 'playing';
+  const actions = document.createElement('section');
+  actions.id = driving ? 'car-drive' : 'car-showroom';
+  actions.className = 'car-scene-actions';
+  actions.setAttribute('aria-label', caption);
+  actions.hidden = true;
+  overlay.replaceChildren(actions);
+  setupTargets(false);
+  gaze.waitForDwellMove();
+  if (driving) stopVoice();
+  else sayLine('g_build_clear');
+
+  studio.start(kind, ownedCar, () => {
+    overlay.dataset.carPhase = 'ready';
+    if (driving) stageName.textContent = 'しまに もどったよ';
+    setupTargets();
+    gaze.waitForDwellMove();
+    actions.hidden = false;
+    if (driving) action(actions, 'car-show-again', 'くるまを みる', 'garage', () => showCarScene('showroom'));
+    else action(actions, 'car-test-drive', 'ためしに はしる', 'car', () => showCarScene('drive'));
+    action(actions, 'game-stages', 'あそびを えらぶ', 'grid', () => showMenu(1));
   });
 }
 
@@ -489,6 +538,9 @@ addEventListener('resize', () => {
     if (!oreButton.hidden) positionTarget(oreButton, oreRect());
   });
 });
-const bookmarked = Number(new URLSearchParams(location.search).get('stage'));
+addEventListener('pagehide', (event) => {
+  if (!event.persisted) studio?.destroy();
+});
+const bookmarked = Number(pageOptions.get('stage'));
 if (Number.isInteger(bookmarked) && stages[bookmarked - 1]) void startStage(bookmarked);
 else showMenu();

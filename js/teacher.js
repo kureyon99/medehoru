@@ -35,6 +35,7 @@ const units = {
   smoothing: (value) => value + ' %',
   restMinutes: (value) => value + ' 分',
   volume: (value) => value + ' %',
+  mojiZoomMs: (value) => (value / 1000).toFixed(1) + ' 秒',
 };
 function showRanges() {
   for (const output of form.querySelectorAll('output')) {

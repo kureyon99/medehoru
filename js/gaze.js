@@ -152,7 +152,8 @@ export function createGaze({ settings = getSettings(), magnet = true, onSelect, 
   function setProgress(value, rect, reason = 'dwell') {
     progress = value;
     tracked?.onProgress?.(value, reason);
-    paintProgress(value, rect);
+    // ring:false の的は、自分でたまり方を見せる（文字の上に丸を重ねないため）
+    paintProgress(value, tracked?.ring === false ? null : rect);
   }
 
   function resetTracking() {
@@ -244,7 +245,7 @@ export function createGaze({ settings = getSettings(), magnet = true, onSelect, 
       mode,
       ...target.recordDetails?.(),
     });
-    paintProgress(1, rect);
+    paintProgress(1, target.ring === false ? null : rect);
     if (source === 'tap' || progress < 1) target.onProgress?.(1, source);
     if (target.el?.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
       target.el.animate(
@@ -290,7 +291,7 @@ export function createGaze({ settings = getSettings(), magnet = true, onSelect, 
     const repeatOre = release?.repeatDwell && best?.target.repeatDwell
       && release.id === best.target.id && release !== best.target && best.distance === 0
       && Date.now() >= blockedUntil + ORE_SETTLE_MS;
-    const moved = raw && smooth && Math.hypot(smooth.x - waitForMoveFrom.x, smooth.y - waitForMoveFrom.y) >= MOVE_PX;
+    const moved = raw && smooth && Math.hypot(smooth.x - waitForMoveFrom.x, smooth.y - waitForMoveFrom.y) >= (waitForMoveFrom.px ?? MOVE_PX);
     if (!repeatOre && (!moved || (release && best?.target === release))) return;
     waitForMoveFrom = release = undefined;
     readyAt = now;
@@ -385,8 +386,15 @@ export function createGaze({ settings = getSettings(), magnet = true, onSelect, 
       readyAt = performance.now();
     },
     // 次の画面で、見続けていた位置に操作ボタンが重なったときの誤決定を防ぐ。
-    waitForDwellMove() {
-      if (hasRegisteredTargets && smooth) waitForMoveFrom ??= { ...smooth, time: Date.now(), source: 'dwell' };
+    // もじばんなど、的を使わずに「いま見ている点」を使う画面のため（なめらかにした点。端は edge:true）
+    getPoint() {
+      if (!enabled || mode !== 'dwell' || !raw || !smooth) return null;
+      return { x: smooth.x, y: smooth.y, edge: nearEdge(smooth) };
+    },
+    get mode() { return mode; },
+    // px：目を動かしたとみなす距離（文字が小さい画面では短くする）。なしは60px
+    waitForDwellMove(px) {
+      if (hasRegisteredTargets && smooth) waitForMoveFrom ??= { ...smooth, time: Date.now(), source: 'dwell', px };
       release = undefined;
       resetTracking();
     },

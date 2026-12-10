@@ -97,6 +97,7 @@ function render() {
   body.dataset.screen = screen.kind;
   assign(header, 'talk-quick', 'はい・いいえ', 'pair', () => show({ kind: 'quick' }), 'nav-tile', screen.kind === 'quick');
   assign(header, 'talk-groups', 'なかま', 'grid', () => show({ kind: 'groups' }), 'nav-tile', screen.kind === 'groups');
+  assign(header, 'talk-moji', 'もじ', 'moji', () => { location.href = './moji.html'; }, 'nav-tile');
   assign(header, 'talk-home', 'ホーム', 'home', goHome, 'nav-tile');
   if (!groups) {
     body.append(note('カードを よめませんでした', 'panel empty-state'));

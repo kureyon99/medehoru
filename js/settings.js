@@ -11,6 +11,10 @@ export const defaults = Object.freeze({
   talkStart: 'groups',
   carSpeed: 'slow',
   useVisibility: false,
+  mojiOrder: 'rtl',
+  mojiPick: 'zoom',
+  mojiZoomMs: 800,
+  mojiLetterVoice: true,
 });
 
 const prefix = 'medehoru.';
@@ -54,6 +58,10 @@ export function getSettings() {
     useVisibility: saved.useVisibility === true,
     talkStart: saved.talkStart === 'quick' ? 'quick' : defaults.talkStart,
     cardCount: [2, 4, 6].includes(saved.cardCount) ? saved.cardCount : defaults.cardCount,
+    mojiOrder: saved.mojiOrder === 'ltr' ? 'ltr' : defaults.mojiOrder,
+    mojiPick: saved.mojiPick === 'column' ? 'column' : defaults.mojiPick,
+    mojiZoomMs: bounded(saved.mojiZoomMs, 400, 2500, defaults.mojiZoomMs),
+    mojiLetterVoice: typeof saved.mojiLetterVoice === 'boolean' ? saved.mojiLetterVoice : defaults.mojiLetterVoice,
   };
 }
 

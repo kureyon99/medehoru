@@ -51,6 +51,9 @@
   "text": "くるまを つくろう。いろを えらぼう",
   "voice": "audio/g_build.m4a"
  },
+ "g_shape": {
+  "text": "くるまの かたちを えらぼう"
+ },
  "g_paint": {
   "text": "いろを えらぼう",
   "voice": "audio/g_paint.m4a"

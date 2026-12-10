@@ -8,6 +8,8 @@ const bubble = `<path fill="${cream}" d="M9 23Q9 12 23 12h29q11 0 11 12v13q0 11-
 const face = `<path fill="${cream}" d="M36 8 58 19v32L36 64 14 51V19Z"/>`;
 const eyes = '<path d="M26 32v3m20-3v3"/>';
 const icons = {
+  erase: `<path fill="${cream}" d="M24 14h38q4 0 4 4v36q0 4-4 4H24L5 36Z"/><path stroke="#d9822b" stroke-width="5" d="m34 26 20 20m0-20L34 46"/>`,
+  moji: `<rect fill="${cream}" x="7" y="9" width="58" height="54" rx="6"/><path d="M7 27h58M7 45h58M26 9v54M46 9v54"/><rect fill="${orange}" x="26" y="27" width="20" height="18"/><path stroke-width="3" d="M31 33h10m-6-3c-1 6 0 10 3 12m4-6c-3-2-9 0-9 4 0 3 5 3 8-1"/>`,
   exit: `<path fill="${orange}" d="M10 8h28v56H10Z"/><path fill="${cream}" d="M15 13h18v46H15Z"/><circle fill="${brown}" cx="29" cy="37" r="2.4"/><path fill="${blue}" d="M31 31h17v-9l16 14-16 14v-9H31Z"/>`,
   pick: `<g transform="rotate(-28 36 38)"><path fill="${orange}" d="M33 22h6v44h-6Z"/><path fill="${blue}" d="M5 31Q36 3 67 31Q36 19 5 31Z"/><path fill="${cream}" d="M31 15h10v10H31Z"/></g>`,
   search: `<path fill="${green}" d="m9 23 17-8 17 8v17l-17 8-17-8Z"/><path d="m9 23 17 8 17-8m-17 8v17"/><circle fill="${blue}" cx="43" cy="38" r="14"/><path fill="${orange}" d="m51 50 6-5 11 14-6 5Z"/>`,
