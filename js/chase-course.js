@@ -1,3 +1,5 @@
+import { hermite } from './road-motion.js';
+
 const opponents = [
   { name: 'ほうせきトラック', shape: 'truck', paint: 'blue', tires: 'wide' },
   { name: 'ほうせきバス', shape: 'bus', paint: 'green', tires: 'regular' },
@@ -5,6 +7,7 @@ const opponents = [
 ];
 
 export const tunnel = { entry: 39, exit: 59 };
+export const chaseCarScale = .92;
 export const clearance = 5.8;
 export const initialGap = 13.2;
 export const slowAfter = 30;
@@ -16,25 +19,49 @@ export const smooth = (value) => {
 };
 
 export function chaseCourse(index) {
-  const turn = (s) => index === 2 ? 0 : (index === 1 ? .38 : .12) * Math.sin(s / (index === 1 ? 10 : 16));
+  const amplitude = [.12, .38, 0][index];
+  const wavelength = index === 1 ? 10 : 16;
+  const turn = (s) => amplitude * Math.sin(s / wavelength);
+  const curvature = (s) => amplitude / wavelength * Math.cos(s / wavelength);
   // 道のりを同じだけ進むと、カーブでも同じ速さで走る。
   const first = -48;
   const points = [{ x: -5, z: -first }];
+  const tangents = [];
   for (let s = first; s < 240; s++) {
     const previous = points.at(-1);
     points.push({ x: previous.x + Math.sin(turn(s + .5)), z: previous.z - Math.cos(turn(s + .5)) });
+  }
+  for (let s = first; s <= 240; s++) {
+    const heading = turn(s);
+    tangents.push({ x: Math.sin(heading), z: -Math.cos(heading) });
+  }
+  function sample(s, out, smoothPath) {
+    const distance = Math.max(first, Math.min(240, s));
+    const step = Math.min(239, Math.floor(distance));
+    const i = step - first;
+    const a = points[i];
+    const b = points[i + 1];
+    const t = distance - step;
+    out.heading = turn(distance) - Math.PI / 2;
+    out.curvature = curvature(distance);
+    if (smoothPath) {
+      const m = tangents[i];
+      const n = tangents[i + 1];
+      out.x = hermite(a.x, b.x, m.x, n.x, t);
+      out.z = hermite(a.z, b.z, m.z, n.z, t);
+    } else {
+      out.x = a.x + (b.x - a.x) * t;
+      out.z = a.z + (b.z - a.z) * t;
+    }
+    return out;
   }
   return {
     index,
     opponent: opponents[index],
     tunnel: index === 2 ? tunnel : null,
-    position(s) {
-      const sample = Math.max(first, Math.min(239, Math.floor(s)));
-      const a = points[sample - first];
-      const b = points[sample + 1 - first];
-      const p = s - sample;
-      return { x: a.x + (b.x - a.x) * p, z: a.z + (b.z - a.z) * p, heading: turn(s) - Math.PI / 2 };
-    },
+    position: (s, out = {}) => sample(s, out, true),
+    roadPosition: (s, out = {}) => sample(s, out, false),
+    paceAt: (s) => 1 - .055 * (curvature(s) / .038) ** 2,
   };
 }
 
@@ -44,12 +71,24 @@ export function advanceChase(state, dt, pace, watching, boost) {
   const help = smooth((state.elapsed - slowAfter) / 9);
   state.help = state.elapsed >= slowAfter;
   state.energy += ((watching ? 1 : 0) - state.energy) * (1 - Math.exp(-dt / .48));
+  pace *= state.course.paceAt((state.front + state.player) / 2 + 2) * smooth(state.elapsed / .6);
   const frontSpeed = pace * (1 - help);
   const approach = (pace - frontSpeed) * Math.sqrt(unit((state.gap - waitingGap) / 3));
-  const closing = approach + (watching ? boost * state.energy : 0);
-  const minimumGap = watching ? 0 : Math.min(state.gap, waitingGap);
+  const target = watching ? boost : 0;
+  const previous = state.boostSpeed ?? 0;
+  const step = boost * dt / .32;
+  state.boostSpeed = previous + Math.max(-step, Math.min(step, target - previous));
+  const closing = approach + state.boostSpeed * Math.sqrt(unit(state.gap / .65));
+  const minimumGap = watching || state.boostSpeed > 0 ? 0 : Math.min(state.gap, waitingGap);
   state.front += frontSpeed * dt;
   state.gap = Math.max(minimumGap, state.gap - closing * dt);
   state.player = state.front - clearance - state.gap;
   state.speed = frontSpeed;
 }
+
+export function chaseBrakeDistance(seconds, speed) {
+  const stop = .85;
+  const t = unit(seconds / stop);
+  return speed * stop * (t - t ** 3 + t ** 4 / 2);
+}
+

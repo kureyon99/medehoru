@@ -1,6 +1,13 @@
 import * as THREE from 'three';
 import { makeCarModel } from './car-model.js';
 
+export const showroomSeconds = 20;
+
+export function showroomRoll(seconds) {
+  const t = Math.max(0, Math.min(1, (seconds - 15) / (showroomSeconds - 15)));
+  return t === 1 ? 0 : .82 * Math.sin(Math.PI * t) ** 2;
+}
+
 export function studioLights(scene) {
   scene.add(new THREE.HemisphereLight('#fffbf0', '#a69781', 1.55));
   const key = new THREE.DirectionalLight('#fff1db', 2.15);
@@ -124,7 +131,12 @@ export function createShowroom(renderer, design) {
         total = frames = 0;
       }
     }
-    turntable.rotation.y = 1.55 + seconds * Math.PI / 6;
+    const turnTime = Math.min(15, seconds);
+    const turning = turnTime < 13 ? turnTime : 14 - ((15 - turnTime) / 2) ** 2;
+    turntable.rotation.y = 1.55 + turning * .35;
+    const distance = showroomRoll(seconds);
+    car.group.position.x = distance;
+    car.poseWheels(distance, 1);
     const lift = (1 - Math.cos(seconds * Math.PI / 10)) / 2;
     const closer = (1 - Math.cos(seconds * Math.PI / 13)) / 2;
     camera.position.set(7.6 - closer * 0.85, 5.4 + lift * 1.55, 10.4 - closer * 1.45);

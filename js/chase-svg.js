@@ -1,5 +1,7 @@
 import { gemColors } from './gems.js';
 import { sideCar } from './chase-vehicles.js';
+import { chaseCarScale } from './chase-course.js';
+import { rollSvgWheels } from './wheel-svg.js';
 
 const svgNS = 'http://www.w3.org/2000/svg';
 const scale = 20;
@@ -56,7 +58,7 @@ export function createChaseSvg(container, { design, size }) {
   const bank = get('bank'), hills = get('hills'), trees = get('trees'), road = get('road'), stripes = get('stripes');
   const floor = get('floor'), dots = get('dots'), tunnel = get('tunnel'), rival = get('front'), player = get('player');
   const halo = get('halo'), wind = get('wind');
-  let state, rendered, anchors, load;
+  let state, rendered, anchors, load, rollRival;
 
   function drawing(host, vehicle, load) {
     host.innerHTML = sideCar(vehicle, load);
@@ -65,12 +67,13 @@ export function createChaseSvg(container, { design, size }) {
     image.setAttribute('y', -63);
     image.setAttribute('width', 122);
     image.setAttribute('height', 70);
+    return rollSvgWheels(image, vehicle.tires, chaseCarScale);
   }
-  drawing(get('player-drawing'), design);
+  const rollPlayer = drawing(get('player-drawing'), design);
 
   function render(next) {
     if (next.course !== state?.course) {
-      drawing(get('opponent'), next.course.opponent, gemColors[next.course.kind]);
+      rollRival = drawing(get('opponent'), next.course.opponent, gemColors[next.course.kind]);
       load = get('opponent').querySelector('.chase-car-load');
       bank.setAttribute('fill', ['#a5ae75', '#b2b27c', '#9fae87'][next.course.index]);
     }
@@ -102,6 +105,8 @@ export function createChaseSvg(container, { design, size }) {
     if (passage) tunnel.setAttribute('transform', `translate(${x(passage.entry)} ${base - 18}) scale(${(passage.exit - passage.entry) * scale / 228} 1)`);
     rival.setAttribute('transform', `translate(${x(state.front)} ${base - 13})`);
     player.setAttribute('transform', `translate(${x(state.player)} ${base + 7})`);
+    rollPlayer(state.player);
+    rollRival(state.front);
     rival.setAttribute('visibility', visible ? 'visible' : 'hidden');
     halo.setAttribute('opacity', state.watching ? .95 : 0);
     wind.setAttribute('opacity', state.watching ? .91 : 0);

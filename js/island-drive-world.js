@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { createBigWorld } from './bigworld.js';
-import { islandDriveCamera, islandDriveFov } from './island-drive-route.js';
+import { islandCarScale, islandDriveCamera, islandDriveFov } from './island-drive-route.js';
 import { createRoadCar } from './road-car.js';
 
 export function createIslandDriveWorld(container, { buildings, design, seat, reducedMotion, onLost }) {
@@ -9,7 +9,7 @@ export function createIslandDriveWorld(container, { buildings, design, seat, red
   if (!context) return null;
   const renderer = new THREE.WebGLRenderer({ canvas, context });
   const model = createBigWorld(renderer, { drive: true, buildings: buildings.map(({ id }) => id) });
-  const car = seat ? null : createRoadCar(model.scene, design, .78);
+  const car = seat ? null : createRoadCar(model.scene, design, islandCarScale);
   const camera = new THREE.PerspectiveCamera(59, 1, .12, 82);
   let state;
 
@@ -34,7 +34,7 @@ export function createIslandDriveWorld(container, { buildings, design, seat, red
     camera.lookAt(...look);
     if (car) {
       car.group.position.set(x, 1.516, z);
-      car.pose(heading, travelled);
+      car.pose(heading, travelled, state.curvature, state.speed);
     }
     prize.visible = celebration !== undefined;
     const rise = celebration ?? 0;

@@ -1,6 +1,7 @@
 import { carDrawing } from './car.js';
 import { gemDrawing } from './gems.js';
-import { islandDriveRoads } from './island-drive-route.js';
+import { islandCarScale, islandDriveRoads } from './island-drive-route.js';
+import { steerSvgCar } from './road-car-svg.js';
 
 export function createIslandDriveSvg(container, { design }) {
   const road = islandDriveRoads.map((points) => 'M' + points.map(([x, z]) => `${x} ${z}`).join('L')).join('');
@@ -52,6 +53,7 @@ export function createIslandDriveSvg(container, { design }) {
     picture.setAttribute('y', -height / 1.8);
     picture.removeAttribute('class');
   }
+  const steer = steerSvgCar(car.firstElementChild, design.tires, islandCarScale);
 
   let state;
   function render(next) {
@@ -61,7 +63,8 @@ export function createIslandDriveSvg(container, { design }) {
     const width = innerWidth / scale;
     const height = innerHeight / scale;
     svg.setAttribute('viewBox', `${x - width / 2} ${z - height * .57} ${width} ${height}`);
-    car.setAttribute('transform', `translate(${x} ${z}) scale(${Math.cos(heading) < 0 ? -1 : 1} 1)`);
+    car.setAttribute('transform', `translate(${x} ${z})`);
+    steer(heading, state.travelled);
     gem.setAttribute('visibility', celebration === undefined ? 'hidden' : 'visible');
   }
   function resize() { if (state) render(state); }

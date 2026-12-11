@@ -1,7 +1,10 @@
 import { carDrawing } from './car.js';
 import { getBigWorldPath } from './bigworld.js';
-import { drivePosition } from './test-drive.js';
+import { trialCarScale, trialPose } from './test-drive.js';
 import { buildingBlocksSvg, islandBuildings } from './island-buildings.js';
+import { steerSvgCar } from './road-car-svg.js';
+import { showroomRoll } from './showroom.js';
+import { rollSvgWheels } from './wheel-svg.js';
 
 export function createCarSceneSvg(view, kind, design, reducedMotion, buildings = []) {
   const decoration = kind === 'showroom' ? `
@@ -29,9 +32,14 @@ export function createCarSceneSvg(view, kind, design, reducedMotion, buildings =
   view.innerHTML = decoration;
   if (kind === 'showroom') {
     const car = view.querySelector('.car-drawing');
+    const roll = rollSvgWheels(car, design.tires, 1);
     return {
       render(seconds) {
-        if (!reducedMotion) car.style.transform = `scale(${1 + 0.065 * (1 - Math.cos(seconds * 0.26))})`;
+        if (reducedMotion) return;
+        const distance = showroomRoll(seconds);
+        const zoom = 1 + .065 * (1 - Math.cos(seconds * .26));
+        car.style.transform = `translate(${distance * 13}% ${distance * 6}%) scale(${zoom})`;
+        roll(distance);
       },
       resize() {},
       dispose() { view.replaceChildren(); },
@@ -49,11 +57,13 @@ export function createCarSceneSvg(view, kind, design, reducedMotion, buildings =
   car.setAttribute('height', 71);
   car.setAttribute('x', -45);
   car.setAttribute('y', -53);
+  const steer = steerSvgCar(car, design.tires, trialCarScale);
   const position = {};
   return {
     render(seconds) {
-      drivePosition(seconds, position);
+      trialPose(seconds, position);
       marker.setAttribute('transform', `translate(${x(position.x)} ${z(position.z)})`);
+      steer(position.heading, position.distance);
     },
     resize() {},
     dispose() { view.replaceChildren(); },

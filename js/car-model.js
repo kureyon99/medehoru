@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { paints } from './car.js';
+import { makeWheels } from './wheel-model.js';
 
 const shapes = {
   compact: { length: 3.65, cabX: -0.31, cabLength: 1.83, roof: 2.08, axle: 1.13 },
@@ -11,28 +12,22 @@ const shapes = {
 export function makeCarModel(design, cube = new THREE.BoxGeometry()) {
   const group = new THREE.Group();
   const materials = [];
-  const rimGeometry = new THREE.CylinderGeometry(1, 1, 1, 12);
-  rimGeometry.rotateX(Math.PI / 2);
-  const treadGeometry = new THREE.CylinderGeometry(1, 1, 1, design.tires === 'trail' ? 8 : 12);
-  treadGeometry.rotateX(Math.PI / 2);
   const material = (color, options = {}) => {
     const value = new THREE.MeshStandardMaterial({ color, roughness: 0.77, ...options });
     materials.push(value);
     return value;
   };
-  function piece(paint, w, h, d, x, y, z, parent = group, geometry = cube) {
-    const mesh = new THREE.Mesh(geometry, paint);
+  function piece(paint, w, h, d, x, y, z) {
+    const mesh = new THREE.Mesh(cube, paint);
     mesh.scale.set(w, h, d);
     mesh.position.set(x, y, z);
     mesh.castShadow = mesh.receiveShadow = true;
-    parent.add(mesh);
+    group.add(mesh);
   }
   const { length, cabX, cabLength, roof, axle } = shapes[design.shape] ?? shapes.compact;
   const front = length / 2;
   const bus = design.shape === 'bus';
   const truck = design.shape === 'truck';
-  const radius = { regular: 0.42, wide: 0.54, trail: 0.50 }[design.tires];
-  const width = design.tires === 'wide' ? 0.5 : 0.34;
   const [bodyColor, brightColor, darkColor] = paints[design.paint];
   const finish = design.paint === 'gold' ? { metalness: .27, roughness: .46 } : {};
   const body = material(bodyColor, finish);
@@ -41,7 +36,6 @@ export function makeCarModel(design, cube = new THREE.BoxGeometry()) {
   const cabin = material('#f5e7cd');
   const glass = material('#4e7880');
   const windshield = material('#729da1');
-  const rubber = material('#343631');
   const trim = material('#524b3f');
   const alloy = material(design.tires === 'trail' ? '#be9353' : '#d8ccb3');
   const light = material('#ffe2aa', { emissive: '#f6bb63', emissiveIntensity: 0.07 });
@@ -81,25 +75,8 @@ export function makeCarModel(design, cube = new THREE.BoxGeometry()) {
     piece(bright, 0.17, 0.29, 1.6, -2.04, 1.39, 0);
   }
 
-  const wheels = [];
+  const tires = makeWheels(group, axle, design.tires);
   let trimFocus;
-  for (const x of [-axle, axle]) {
-    for (const sign of [-1, 1]) {
-      const wheel = new THREE.Group();
-      wheel.position.set(x, radius, sign * 0.93);
-      group.add(wheel);
-      wheels.push(wheel);
-      piece(rubber, radius, radius, width, 0, 0, 0, wheel, treadGeometry);
-      piece(alloy, radius * 0.61, radius * 0.61, 0.035, 0, 0, sign * width / 2, wheel, rimGeometry);
-      piece(trim, 0.13, 0.13, 0.045, 0, 0, sign * (width / 2 + 0.023), wheel, rimGeometry);
-      if (design.tires === 'trail') {
-        for (let i = 0; i < 8; i++) {
-          const angle = i * Math.PI / 4;
-          piece(trim, 0.14, 0.14, width + 0.09, 0.43 * Math.cos(angle), 0.43 * Math.sin(angle), 0, wheel);
-        }
-      }
-    }
-  }
 
   if (design.trim === 'flag') {
     trimFocus = [cabX - 0.57, roof + 0.61, -0.39];
@@ -146,10 +123,9 @@ export function makeCarModel(design, cube = new THREE.BoxGeometry()) {
   }
 
   return {
-    group, light, radius, wheels, trimFocus,
+    group, light, wheels: tires.wheels, poseWheels: tires.pose, trimFocus,
     dispose() {
-      rimGeometry.dispose();
-      treadGeometry.dispose();
+      tires.dispose();
       materials.forEach((value) => value.dispose());
     },
   };

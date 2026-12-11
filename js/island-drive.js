@@ -1,5 +1,6 @@
 import { paints } from './car.js';
 import { driveCrossroads, driveStart, islandDrivePose, planIslandDrive } from './island-drive-route.js';
+import { maxDrivingFrameSeconds } from './road-motion.js';
 
 export const driveDirections = {
   left: { label: 'ひだり', symbol: 'turnLeft' },
@@ -18,7 +19,7 @@ export function createDriveCockpit(element, design) {
     <path d="M0 84Q50 70 100 84" fill="none" stroke="#8d7560" stroke-width="1.6"/>
     <path d="M0 94Q50 84 100 94V112H0Z" fill="#403730"/>
   </svg>
-  <svg class="drive-controls" viewBox="0 0 420 190">
+  <svg class="drive-controls" viewBox="0 0 420 210">
     <defs><linearGradient id="drive-wheel-rim" x2="0" y2="1" gradientUnits="objectBoundingBox">
       <stop stop-color="#755c49"/><stop offset="1" stop-color="#422f27"/>
     </linearGradient></defs>
@@ -31,15 +32,26 @@ export function createDriveCockpit(element, design) {
     <path class="drive-needle" d="M208 58h-20" stroke="#ad583c" stroke-width="3.8" stroke-linecap="round"/>
     <path d="m278 58 8-11" stroke="#b47542" stroke-width="3" stroke-linecap="round"/>
     <circle cx="208" cy="58" r="4" fill="#5d4938"/><circle cx="278" cy="58" r="3" fill="#5d4938"/>
-    <path d="M119 94q27 19 57 11l24-7 23 7q30 8 53-11v26l-56 19-12 37h-20l-12-37-57-20Z" fill="#41352d" stroke="#302622" stroke-width="4"/>
-    <ellipse cx="198" cy="115" rx="76" ry="63" fill="none" stroke="#2c2420" stroke-width="23"/>
-    <ellipse cx="198" cy="114" rx="76" ry="63" fill="none" stroke="url(#drive-wheel-rim)" stroke-width="15"/>
-    <path d="M134 85a76 63 0 0 1 128 0" fill="none" stroke="#9b7864" stroke-width="3" stroke-linecap="round"/>
-    <rect x="177" y="98" width="42" height="31" rx="9" fill="#836953" stroke="#302622" stroke-width="4"/>
-    <path d="m198 106 9 7-9 7-9-7Z" fill="#d7b67b"/>
+    <g class="drive-steering" transform="rotate(0 198 114)">
+      <path d="M119 94q27 19 57 11l24-7 23 7q30 8 53-11v26l-56 19-12 37h-20l-12-37-57-20Z" fill="#41352d" stroke="#302622" stroke-width="4"/>
+      <ellipse cx="198" cy="115" rx="76" ry="63" fill="none" stroke="#2c2420" stroke-width="23"/>
+      <ellipse cx="198" cy="114" rx="76" ry="63" fill="none" stroke="url(#drive-wheel-rim)" stroke-width="15"/>
+      <path d="M134 85a76 63 0 0 1 128 0" fill="none" stroke="#9b7864" stroke-width="3" stroke-linecap="round"/>
+      <rect x="177" y="98" width="42" height="31" rx="9" fill="#836953" stroke="#302622" stroke-width="4"/>
+      <path d="m198 106 9 7-9 7-9-7Z" fill="#d7b67b"/>
+    </g>
   </svg>`;
   const needle = element.querySelector('.drive-needle');
-  return (speed) => needle.setAttribute('transform', `rotate(${Math.round(46 * speed)} 208 58)`);
+  const wheel = element.querySelector('.drive-steering');
+  let previousSpeed, previousSteering;
+  return ({ speed, steering }) => {
+    const gauge = Math.round(46 * speed);
+    const turn = Math.round(steering * 10) / 10;
+    if (gauge !== previousSpeed) needle.setAttribute('transform', `rotate(${gauge} 208 58)`);
+    if (turn !== previousSteering) wheel.setAttribute('transform', `rotate(${turn} 198 114)`);
+    previousSpeed = gauge;
+    previousSteering = turn;
+  };
 }
 
 export function createIslandDrive({ fast, reducedMotion, seat, draw, driving, stop, reward, finish }) {
@@ -48,17 +60,18 @@ export function createIslandDrive({ fast, reducedMotion, seat, draw, driving, st
   let prior;
   let state;
   let frame;
-  let lastFrame;
   let elapsed;
   let travelled = 0;
 
   function play(duration, update, done, pace = 1) {
     elapsed = 0;
-    lastFrame = undefined;
+    let lastFrame;
     function tick(now) {
-      if (lastFrame !== undefined && !document.hidden) elapsed = Math.min(duration, elapsed + Math.min(.08, (now - lastFrame) / 1000) * pace);
-      lastFrame = now;
-      update(elapsed, now);
+      if (!document.hidden) {
+        elapsed = Math.min(duration, elapsed + Math.min(maxDrivingFrameSeconds, (now - (lastFrame ?? now)) / 1000) * pace);
+        update(elapsed, now);
+      }
+      lastFrame = document.hidden ? undefined : now;
       if (elapsed < duration) frame = requestAnimationFrame(tick);
       else done();
     }

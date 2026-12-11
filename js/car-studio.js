@@ -5,8 +5,9 @@ import { createCarSceneSvg } from './car-scene-svg.js';
 import { createDestinationDrive } from './destination-drive.js';
 import { arrivalSeconds, islandArrivalSeconds } from './journey-route.js';
 import { createJourneySvg } from './journey-svg.js';
-import { createShowroom, studioLights } from './showroom.js';
+import { createShowroom, showroomSeconds, studioLights } from './showroom.js';
 import { createTestDrive, driveSeconds } from './test-drive.js';
+import { maxDrivingFrameSeconds } from './road-motion.js';
 
 export function createCarStudio(view, { reducedMotion, fast, onRenderer, buildings }) {
   const canvas = document.createElement('canvas');
@@ -110,7 +111,7 @@ export function createCarStudio(view, { reducedMotion, fast, onRenderer, buildin
     scene = active.kind === 'journey'
       ? createJourneySvg(view, active.design, reducedMotion, buildings)
       : createCarSceneSvg(view, active.kind, active.design, reducedMotion, buildings);
-    if (active.route) scene.setRoute(active.route, active.spots);
+    if (active.route) scene.setRoute(active.route, active.spots, active.travelled);
     resize();
   }
 
@@ -118,7 +119,8 @@ export function createCarStudio(view, { reducedMotion, fast, onRenderer, buildin
     if (document.hidden) {
       previous = undefined;
     } else {
-      elapsed += Math.min(100, Math.max(0, now - (previous ?? now)));
+      const limit = active.kind === 'showroom' ? 100 : maxDrivingFrameSeconds * 1000;
+      elapsed += Math.min(limit, Math.max(0, now - (previous ?? now)));
       previous = now;
       const progress = Math.min(1, elapsed / active.duration);
       seconds = active.timeAt ? active.timeAt(Math.min(elapsed, active.duration)) : progress * active.seconds;
@@ -136,7 +138,7 @@ export function createCarStudio(view, { reducedMotion, fast, onRenderer, buildin
     cancelAnimationFrame(frame);
     scene?.dispose();
     thumbnails = [];
-    const total = kind === 'drive' ? driveSeconds : reducedMotion ? 0 : 20;
+    const total = kind === 'drive' ? driveSeconds : reducedMotion ? 0 : showroomSeconds;
     const duration = fast ? (kind === 'drive' ? 2600 : 2200) : (total || 2) * 1000;
     active = { kind, design, seconds: total, duration };
     done = onDone;
@@ -161,7 +163,7 @@ export function createCarStudio(view, { reducedMotion, fast, onRenderer, buildin
   }
 
   function prepareJourney(design) {
-    active = { kind: 'journey', design };
+    active = { kind: 'journey', design, travelled: 0 };
     seconds = 0;
     if (renderer) {
       try {
@@ -180,6 +182,7 @@ export function createCarStudio(view, { reducedMotion, fast, onRenderer, buildin
     const settle = route.to === 'island' ? islandArrivalSeconds : arrivalSeconds;
     const driveMs = fast ? 3300 : route.duration * 1000;
     const settleMs = fast ? 1700 : settle * 1000;
+    active.travelled += active.route?.length ?? 0;
     Object.assign(active, {
       route, spots, duration: driveMs + settleMs,
       timeAt: (ms) => ms < driveMs ? route.duration * ms / driveMs
@@ -189,7 +192,7 @@ export function createCarStudio(view, { reducedMotion, fast, onRenderer, buildin
     onFrame = update;
     previous = undefined;
     elapsed = seconds = 0;
-    scene.setRoute(route, spots);
+    scene.setRoute(route, spots, active.travelled);
     frame = requestAnimationFrame(animate);
   }
 

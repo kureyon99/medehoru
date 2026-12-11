@@ -2,6 +2,7 @@ import { carDrawing, destinations } from './car.js';
 import { gemColors, rainbowColors } from './gems.js';
 import { buildingBlocksSvg, islandBuildings } from './island-buildings.js';
 import { oreCenter } from './visibility.js';
+import { rollSvgWheels } from './wheel-svg.js';
 
 function tree(x, y, scale) {
   return `<g transform="translate(${x} ${y}) scale(${scale})">
@@ -179,6 +180,7 @@ export function createSvgWorld(container, { size, stage, design, route, building
   const carScale = stage === 3 ? 1.12 : 0.58;
   let frame;
   let searchOre;
+  let roll;
   function placeSearchOre() {
     const { location, fraction } = searchOre;
     const matrix = svg.getScreenCTM();
@@ -195,12 +197,14 @@ export function createSvgWorld(container, { size, stage, design, route, building
     car.innerHTML = carDrawing(next);
     car.firstElementChild.setAttribute('width', '170');
     car.firstElementChild.setAttribute('height', '134');
+    roll = rollSvgWheels(car, next.tires, stage === 3 ? 1.7 : 1);
   }
   function render(now) {
     const position = route.update(now);
     const [x, y] = project(7.45 + 6.8 * position, 10, stage);
     const direction = route.direction;
     car.setAttribute('transform', `translate(${x} ${y}) scale(${carScale * direction} ${carScale}) translate(-82 -101)`);
+    roll(route.travelled);
     if (stage === 3) {
       const center = new DOMPoint(x, y - 37 * carScale).matrixTransform(svg.getScreenCTM());
       const size = Math.min(innerWidth, innerHeight) * 0.25;

@@ -63,6 +63,7 @@ let chase;
 let drive;
 let studio;
 let currentPlace;
+let islandHeading;
 let planJourney;
 let makeJourneyMap;
 let islandStop;
@@ -315,6 +316,7 @@ async function startStage(number, continueSession = false) {
       ({ showJourneyMap: makeJourneyMap } = await import('./journey-map.js'));
       if (scene !== sceneId) return;
       currentPlace = islandStop;
+      islandHeading = undefined;
       studio.prepareJourney(ownedCar);
       showDestinations();
     }
@@ -726,7 +728,7 @@ async function startDrive(scene) {
   const view = import('./island-drive-world.js').then((module) => module.createIslandDriveWorld);
   const mounted = await mountActivity(view, createIslandDriveSvg, () => drive?.redraw(), { design: draft, seat, reducedMotion });
   if (!mounted || scene !== sceneId) return;
-  const setSpeed = seat ? createDriveCockpit(driveCockpit, draft) : null;
+  const updateCockpit = seat ? createDriveCockpit(driveCockpit, draft) : null;
   driveCockpit.hidden = !seat;
   driveHud.hidden = false;
   document.body.dataset.driveView = settings.driveView;
@@ -734,7 +736,7 @@ async function startDrive(scene) {
   drive = createIslandDrive({ fast, reducedMotion, seat,
     draw(state, now) {
       world.render(state, now);
-      setSpeed?.(state.speed);
+      updateCockpit?.(state);
     },
     driving(leg, destination) {
       overlay.hidden = true;
@@ -1122,7 +1124,7 @@ function showDestinations(announce = false) {
 }
 
 function travel(place) {
-  const route = planJourney(currentPlace.id, place.id);
+  const route = planJourney(currentPlace.id, place.id, islandHeading);
   setupTargets(false);
   gaze.waitForDwellMove();
   overlay.hidden = false;
@@ -1147,6 +1149,7 @@ function travel(place) {
       if (place.id === 'school') void playEffect('schoolBell');
     }
   }, () => {
+    if (place === islandStop) islandHeading = route.poseAt(route.duration, {}).heading;
     currentPlace = place;
     atBreak(showJourneyResult);
   });

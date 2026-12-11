@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { destinations } from './car.js';
+import { destinations, islandLoopHalfLength } from './car.js';
 import { makeCarModel } from './car-model.js';
 import { gemColors, rainbowColors } from './gems.js';
 import { islandBuildings } from './island-buildings.js';
@@ -356,7 +356,7 @@ export function createWorld(container, {
   const placeBuilding = addIslandBuildings(scene, cube, buildings, construction);
   addScenery(scene, cube, stage);
   const clouds = makeClouds(scene, cube);
-  const { group: car, light } = makeCarModel(design, cube);
+  const { group: car, light, poseWheels } = makeCarModel(design, cube);
   if (stage === 3) car.scale.setScalar(1.7);
   scene.add(car);
   const area = new THREE.Group();
@@ -482,8 +482,9 @@ export function createWorld(container, {
     const lightChanges = Math.abs(lightLevel - light.emissiveIntensity) > 0.005;
     if (sceneryMoves || dirty || carMoves || lightChanges) {
       const t = sceneryMoves ? (now - start) / 1000 : 0;
-      const distance = 8.6 * route.update(now);
+      const distance = islandLoopHalfLength * route.update(now);
       car.position.set(distance, 1.51, roadZ);
+      poseWheels(route.travelled, car.scale.x);
       const turn = Math.PI * (route.direction === 1 ? 0 : 1);
       const difference = Math.atan2(Math.sin(turn - car.rotation.y), Math.cos(turn - car.rotation.y));
       car.rotation.y += difference * 0.12;

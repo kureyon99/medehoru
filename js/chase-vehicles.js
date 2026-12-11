@@ -1,4 +1,5 @@
 import { paints } from './car.js';
+import { svgWheel } from './wheel-svg.js';
 
 // 車の横顔は、距離の帯とSVG版の道で同じ絵を使う。
 export function sideCar({ shape, paint, tires, trim }, load = '') {
@@ -25,7 +26,6 @@ export function sideCar({ shape, paint, tires, trim }, load = '') {
       <path d="M14 45h4m82 0h6" stroke="${top}" stroke-width="3"/>
       ${decoration[trim] ?? ''}
       ${gem(cart ? 58 : truck ? 36 : 63, cart ? 23 : truck ? 26 : 12)}
-      ${[32, 88].map((x) => `<circle cx="${x}" cy="55" r="${radius}" fill="#3f3e35"/>
-        <circle cx="${x}" cy="55" r="4" fill="#c5af90"/>`).join('')}
+      ${[32, 88].map((x) => svgWheel(x, 55, radius, tires)).join('')}
     </g></svg>`;
 }

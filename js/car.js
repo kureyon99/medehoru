@@ -1,4 +1,5 @@
 import { readSaved } from './settings.js';
+import { svgWheel } from './wheel-svg.js';
 
 export const carParts = [
   { key: 'shape', line: 'g_shape', options: [
@@ -52,11 +53,9 @@ export function carDrawing(car, detail) {
   const [paint, top, side] = paints[car.paint];
   const bus = car.shape === 'bus';
   const truck = car.shape === 'truck';
-  const axle = { regular: [8, 11], wide: [11, 14], trail: [10, 13] }[car.tires];
-  const wheels = [[bus ? 31 : 40, bus ? 85 : 88], [89, 106]].map(([x, y]) => `
-    <ellipse fill="#39332d" cx="${x}" cy="${y}" rx="${axle[0]}" ry="${axle[1]}" transform="rotate(-18 ${x} ${y})"/>
-    <ellipse fill="${car.tires === 'trail' ? '#cf9e52' : '#b9ad96'}" cx="${x}" cy="${y}" rx="4" ry="6"/>
-    ${car.tires === 'trail' ? `<path stroke="#c6ad88" stroke-width="1.6" d="M${x - 9} ${y - 4}l4-1m8 9 4-1"/>` : ''}`).join('');
+  const radius = { regular: 11, wide: 14, trail: 13 }[car.tires];
+  const wheels = [[bus ? 31 : 40, bus ? 85 : 88], [89, 106]]
+    .map(([x, y]) => svgWheel(x, y, radius, car.tires, .75, -18)).join('');
   const trim = {
     flag: '<path stroke="#65533d" stroke-width="3" d="M62 47V12"/><path fill="#edac4a" d="M62 12h24l-7 7 7 7H62Z"/>',
     lights: '<path fill="#665944" d="m66 41 24 10V37L66 27Z"/><path fill="#ffe05e" d="m68 37 8 4v-7l-8-4Zm12 5 8 4v-7l-8-4Z"/>',
@@ -95,7 +94,9 @@ export function carDrawing(car, detail) {
   </svg>`;
 }
 
-// Both drawings use the same normalized route position and elapsed time.
+export const islandLoopHalfLength = 8.6;
+
+// 島の背景を走る車の位置と道のりを、3DとSVGでそろえる。
 export function carRoute(stage, speed, reducedMotion) {
   let from = stage === 5 ? 0 : -0.85;
   let to = from;
@@ -106,9 +107,11 @@ export function carRoute(stage, speed, reducedMotion) {
   let running = stage === 1 || stage === 2;
   let direction = 1;
   let position = from;
+  let travelled = 0;
   const rate = stage === 3 ? (speed === 'normal' && !reducedMotion ? 0.36 : 0.23) : 0.155;
   return {
     update(now) {
+      const before = position;
       if (running && (!reducedMotion || stage === 3)) {
         angle += Math.max(0, Math.min(65, now - lastTime)) / 1000 * rate;
         position = Math.sin(angle);
@@ -119,10 +122,12 @@ export function carRoute(stage, speed, reducedMotion) {
         if (progress === 1) duration = 0;
       }
       lastTime = now;
+      travelled += Math.abs(position - before) * islandLoopHalfLength;
       return position;
     },
     get direction() { return direction; },
     get moving() { return running || duration > 0; },
+    get travelled() { return travelled; },
     run(value) {
       running = value;
       lastTime = performance.now();

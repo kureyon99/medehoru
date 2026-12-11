@@ -1,7 +1,8 @@
 import { carDrawing, destinations } from './car.js';
 import { getBigWorldJourney, getBigWorldPath } from './bigworld.js';
-import { arrivalSeconds, islandArrivalSeconds, fade } from './journey-route.js';
+import { arrivalSeconds, islandArrivalSeconds, journeyCarScale, fade } from './journey-route.js';
 import { buildingBlocksSvg, islandBuildings } from './island-buildings.js';
+import { steerSvgCar } from './road-car-svg.js';
 
 const toPath = (points) => points.map(({ x, z }, i) => `${i ? 'L' : 'M'}${x} ${z}`).join(' ');
 const roads = [...destinations.map(({ id }) => getBigWorldPath(id)), getBigWorldJourney('sea', 'school')]
@@ -82,16 +83,17 @@ export function createJourneySvg(view, design, reducedMotion, buildings = []) {
   for (const [attribute, value] of Object.entries({ x: -3.3, y: -4.9, width: 6.6, height: 5.2 })) {
     car.setAttribute(attribute, value);
   }
+  const steer = steerSvgCar(car, design.tires, journeyCarScale);
   const position = { x: 0, z: 6 };
   let aspect = 1;
-  let route;
+  let route, travelled = 0;
 
   function render(seconds) {
     if (route) {
-      const distance = route.distanceAt(seconds);
-      route.position(distance, position);
-      const direction = Math.cos(route.heading(distance));
-      if (Math.abs(direction) > 0.25) car.setAttribute('transform', direction < 0 ? 'scale(-1 1)' : '');
+      route.poseAt(seconds, position);
+      steer(position.heading, travelled + position.distance);
+    } else {
+      steer(Math.PI, 0);
     }
     marker.setAttribute('transform', `translate(${position.x} ${position.z})`);
     const after = route ? seconds - route.duration : -1;
@@ -118,8 +120,9 @@ export function createJourneySvg(view, design, reducedMotion, buildings = []) {
   }
   return {
     render,
-    setRoute(value, spots) {
+    setRoute(value, spots, distance) {
       route = value;
+      travelled = distance;
       roadside.innerHTML = spots.map(({ id, x, z, kind }) =>
         `<g data-discovery="${id}" transform="translate(${x} ${z})">
           <path fill="#806349" d="M-.2 0v-3h.4v3z"/>${roadsideShapes[kind]}</g>`).join('');

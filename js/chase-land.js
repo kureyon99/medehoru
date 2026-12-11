@@ -55,7 +55,7 @@ export function createChaseLand(scene, renderer) {
     const start = index * length;
     for (let i = 0; i < length; i += 2) {
       const s = start + i + 1;
-      const { x, z, heading } = course.position(s);
+      const { x, z, heading } = course.roadPosition(s);
       const seam = (i % 4) * .001;
       if (course.index === 0) slab(x - .2, -.44, z, 29.4, .35 + seam, 2.18, colors[0]);
       else slab(x + 3, -.44, z, 35, .35 + seam, 2.18, colors[0]);
@@ -78,7 +78,7 @@ export function createChaseLand(scene, renderer) {
 
     for (let i = 0; i < 4; i++) {
       const s = start + 2 + i * 4;
-      const { x, z } = course.position(s);
+      const { x, z } = course.roadPosition(s);
       if (!course.tunnel || s < course.tunnel.entry - 6 || s > course.tunnel.exit + 6) {
         const edge = course.index === 0 ? 7.8 : 7.1;
         tree(x + edge + (i % 3) * 2.65, z, 2.6 + (i % 3) * .9,
@@ -101,7 +101,7 @@ export function createChaseLand(scene, renderer) {
       }
     }
 
-    const landmark = course.position(start + 8);
+    const landmark = course.roadPosition(start + 8);
     if (course.index === 0 && index % 3 === 1) {
       const x = landmark.x + 12.1, z = landmark.z;
       put(x, 0, z, 3.2, .42, 3.2, '#aaa18b');
@@ -124,7 +124,7 @@ export function createChaseLand(scene, renderer) {
 
     if (course.tunnel && index === Math.floor(course.tunnel.entry / length)) {
       const { entry, exit } = course.tunnel;
-      const { x } = course.position(entry);
+      const { x } = course.roadPosition(entry);
       const z = -(entry + exit) / 2;
       const depth = exit - entry;
       // 山を手前で断面にし、出口と自分の車を同じ画面で見せる。
@@ -195,10 +195,13 @@ export function createChaseLand(scene, renderer) {
         release(group);
         chunks.delete(i);
       }
-      const { x, z } = course.position((visible + 1) * length);
+      const { x, z } = course.roadPosition((visible + 1) * length);
       sun.target.position.set(x, 0, z);
       sun.position.set(x - 20, 31, z + 13);
       renderer.shadowMap.needsUpdate = true;
+    } else if (focus >= (visible + .5) * length && !chunks.has(visible + 4)) {
+      // 霧の先の次区画を先に作り、影の更新とは別のフレームにする。
+      chunks.set(visible + 4, makeChunk(visible + 4));
     }
     const delta = now - previous;
     previous = now;

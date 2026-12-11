@@ -86,7 +86,7 @@ export function createJourneyCamera(blocksSight, reducedMotion) {
     const tunnel = mountain ? smoothstep(location.x, -46, -42) * (1 - smoothstep(location.x, -25, -18))
       * (1 - smoothstep(Math.abs(location.z - 6), 0.5, 3.6)) : 0;
     travel.lerp(direction.set(route.to === 'mountain' ? -1 : 1, 0, 0), tunnel * 0.98).normalize();
-    const side = 0.25 * (1 - tunnel);
+    const side = lerp(2.55, .25, tunnel);
     const distance = lerp(6.6, 5.2, tunnel);
     const shoulder = smoothstep(location.x, -24, -22) * (1 - smoothstep(location.x, -20, -17))
       * smoothstep(location.z, 5.8, 8.7) * (1 - smoothstep(location.z, 13.5, 17));

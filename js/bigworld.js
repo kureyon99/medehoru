@@ -349,6 +349,7 @@ function makeTerrain(surfaces, details, chase, driveLayout) {
   function ground(x, z) {
     return cellAt(x, z)?.y ?? WATER_Y;
   }
+  ground.isRoad = (x, z) => roads.has(key(Math.round(x), Math.round(z)));
   ground.blocksSight = (x, y, z) => {
     const cell = cellAt(x, z);
     if (!cell) return y < (island(Math.round(x), Math.round(z)) ? ROAD_Y : WATER_Y);

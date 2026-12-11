@@ -13,7 +13,6 @@ export function createRoadsideModels(scene, ground, view, reducedMotion) {
   const models = [];
   const point = new THREE.Vector3();
   const sample = new THREE.Vector3();
-  let visible = [];
 
   function box(parent, material, x, y, z, w, h, d) {
     const block = new THREE.Mesh(cube, material);
@@ -28,7 +27,6 @@ export function createRoadsideModels(scene, ground, view, reducedMotion) {
       scene.remove(group);
       signal.dispose();
     }
-    visible = [];
     for (const spot of spots) {
       const group = new THREE.Group();
       group.position.set(spot.x, Math.max(1.5, ground(spot.x, spot.z)), spot.z);
@@ -60,12 +58,18 @@ export function createRoadsideModels(scene, ground, view, reducedMotion) {
     }
   }
 
-  function update(seconds, camera, location) {
-    visible = [];
+  function update(seconds, location) {
     for (const { group, rotor, signal, spot } of models) {
       group.visible = Math.hypot(spot.x - location.x, spot.z - location.z) < 22;
       signal.emissiveIntensity = 0.78 * spot.light;
       if (rotor) rotor.rotation.z = 0.35 + (reducedMotion ? 0 : seconds * 0.65);
+    }
+  }
+
+  // 目印は景色だけ。見え方の検査をするときだけ、遮りと投影を調べる。
+  function getPoints(camera) {
+    const visible = [];
+    for (const { group, spot } of models) {
       if (!group.visible) continue;
       point.copy(group.position).y += 1.85;
       let blocked = false;
@@ -80,10 +84,11 @@ export function createRoadsideModels(scene, ground, view, reducedMotion) {
         spot, x: (point.x + 1) * view.clientWidth / 2, y: (1 - point.y) * view.clientHeight / 2,
       });
     }
+    return visible;
   }
 
   return {
-    setSpots, update, getPoints: () => visible,
+    setSpots, update, getPoints,
     dispose() {
       setSpots([]);
       for (const resource of [cube, wood, base, blade]) resource.dispose();

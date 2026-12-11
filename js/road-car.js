@@ -26,9 +26,9 @@ export function createRoadCar(scene, design, scale) {
   scene.add(car.group);
   return {
     group: car.group,
-    pose(heading, distance) {
+    pose(heading, distance, curvature, speed) {
       car.group.rotation.y = -heading;
-      for (const wheel of car.wheels) wheel.rotation.z = -distance / (car.radius * scale);
+      car.poseWheels(distance, scale, curvature, speed);
     },
     dispose() {
       scene.remove(car.group);

@@ -1,3 +1,11 @@
+import { createRoadPath, planRoadSpeed } from './road-motion.js';
+
+export const islandCarScale = .78;
+const fade = (t) => {
+  t = Math.max(0, Math.min(1, t));
+  return t * t * (3 - 2 * t);
+};
+
 // 分かれ道の3ブロック手前で止まり、合流後は同じ向きで次の分かれ道へ向かう。
 export const driveStart = [[0, 6], [-17, 6]];
 const coast = [[-46, 16], [-46, 18]];
@@ -33,100 +41,37 @@ export const driveCrossroads = [
 export const islandDriveRoads = [driveStart, ...driveCrossroads.flatMap((crossroad) =>
   Object.values(crossroad).map(({ points }) => points))];
 
-function direction([ax, az], [bx, bz]) {
-  return [Math.sign(bx - ax), Math.sign(bz - az)];
-}
-
-// 角に入るところと出るところで、向きの変化を滑らかに始めて終える。
-function roundedPath(points) {
-  const path = [points[0]];
-  for (let index = 1; index < points.length - 1; index++) {
-    const a = points[index - 1];
-    const [x, z] = points[index];
-    const b = points[index + 1];
-    const [inX, inZ] = direction(a, points[index]);
-    const [outX, outZ] = direction(points[index], b);
-    const entry = Math.hypot(x - a[0], z - a[1]) * (index === 1 ? .8 : .45);
-    const departure = Math.hypot(b[0] - x, b[1] - z) * (index === points.length - 2 ? .8 : .45);
-    const trim = Math.min(3.2, entry, departure);
-    for (let step = 0; step <= 72; step++) {
-      const t = step / 72;
-      const u = 1 - t;
-      const incoming = trim * u ** 3 * (u * u + 3.4 * t * u + 3.1 * t * t);
-      const outgoing = trim * t ** 3 * (t * t + 3.4 * u * t + 3.1 * u * u);
-      path.push([x - inX * incoming + outX * outgoing, z - inZ * incoming + outZ * outgoing]);
-    }
-  }
-  path.push(points.at(-1));
-  return path;
-}
-
 export function planIslandDrive(points, reducedMotion = false, seat = true) {
-  const path = roundedPath(points);
-  const distances = [0];
-  for (let i = 1; i < path.length; i++) {
-    distances.push(distances[i - 1] + Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]));
-  }
-  const length = distances.at(-1);
+  const path = createRoadPath(points.map(([x, z]) => ({ x, z })), { width: 3.35 });
+  const { length } = path;
+  const pose = {};
   function position(distance) {
-    const d = Math.max(0, Math.min(length, distance));
-    let low = 0;
-    let high = path.length - 1;
-    while (high - low > 1) {
-      const middle = (low + high) >> 1;
-      if (distances[middle] <= d) low = middle;
-      else high = middle;
-    }
-    const mix = (d - distances[low]) / (distances[high] - distances[low]);
-    const [x, z] = path[low];
-    return [x + (path[high][0] - x) * mix, z + (path[high][1] - z) * mix];
-  }
-  function heading(distance) {
-    const [ax, az] = position(distance - .15);
-    const [bx, bz] = position(distance + .15);
-    return Math.atan2(bz - az, bx - ax);
+    const { x, z } = path.sample(distance, pose);
+    return [x, z];
   }
 
-  const cruise = reducedMotion ? 2.25 : seat ? 3.25 : 2.57;
+  const cruiseSpeed = reducedMotion ? 2.25 : seat ? 3.25 : 2.57;
   const turnRate = (reducedMotion ? 16 : seat ? 22 : 18) * Math.PI / 180;
-  const steps = Math.ceil(length / .08);
-  const stride = length / steps;
-  const speeds = new Float64Array(steps + 1);
-  const times = new Float64Array(steps + 1);
-  for (let i = 1; i < steps; i++) {
-    const delta = heading((i + 1) * stride) - heading((i - 1) * stride);
-    const curve = Math.abs(Math.atan2(Math.sin(delta), Math.cos(delta))) / (2 * stride);
-    speeds[i] = Math.min(cruise, turnRate / Math.max(curve, .001));
-  }
-  // 先のカーブ・停車に向けて先に減速し、出発時も少しずつ加速する。
-  const acceleration = 2 * .95 * stride;
-  for (let i = 1; i < steps; i++) speeds[i] = Math.min(speeds[i], Math.sqrt(speeds[i - 1] ** 2 + acceleration));
-  for (let i = steps - 1; i > 0; i--) speeds[i] = Math.min(speeds[i], Math.sqrt(speeds[i + 1] ** 2 + acceleration));
-  for (let i = 1; i <= steps; i++) times[i] = times[i - 1] + 2 * stride / (speeds[i - 1] + speeds[i]);
+  const motion = planRoadSpeed(path, { cruiseSpeed, turnRate, acceleration: .95, curveBlend: 12 });
 
   // 後方カメラは手前のカーブをあとから通るので、その回転もゆっくりにする。
   const clockRate = seat ? 1 : .83;
   function sample(seconds) {
-    const time = Math.max(0, Math.min(times[steps], seconds * clockRate));
-    let a = 0;
-    let b = steps;
-    while (b - a > 1) {
-      const middle = (a + b) >> 1;
-      if (times[middle] <= time) a = middle;
-      else b = middle;
-    }
-    const elapsed = time - times[a];
-    const speed = speeds[a] + (speeds[b] - speeds[a]) * elapsed / (times[b] - times[a]);
-    const distance = Math.min(length, a * stride + (speeds[a] + speed) * elapsed / 2);
-    const [x, z] = position(distance);
-    return { x, z, heading: heading(distance), distance, speed: speed * clockRate };
+    const state = {};
+    const distance = motion.distanceAt(seconds * clockRate, state);
+    state.distance = distance;
+    state.speed *= clockRate;
+    path.sample(distance, state);
+    const bendAhead = path.sample(distance + .32, pose).curvature;
+    state.steering = 17 * Math.tanh(2.6 * bendAhead) * Math.min(1, state.speed);
+    return state;
   }
-  return { length, duration: times[steps] / clockRate, sample, position };
+  return { length, duration: motion.duration / clockRate, sample, position };
 }
 
 export function islandDrivePose(route, prior, seconds) {
   const pose = route.sample(seconds);
-  const trail = 7.1;
+  const trail = 6.65;
   const behind = pose.distance - trail;
   const [cameraX, cameraZ] = behind >= 0 ? route.position(behind) : prior ? prior.position(prior.length + behind)
     : [pose.x - Math.cos(pose.heading) * trail, pose.z - Math.sin(pose.heading) * trail];
@@ -135,9 +80,21 @@ export function islandDrivePose(route, prior, seconds) {
 
 export function islandDriveCamera(state, seat, shape) {
   const { x, z, heading, cameraX, cameraZ } = state;
-  const dx = Math.cos(heading);
-  const dz = Math.sin(heading);
-  if (!seat) return { eye: [cameraX, 4.12, cameraZ], look: [x + dx * .58, 2.68, z + dz * .58] };
+  const direction = heading + (seat ? state.steering * .075 * Math.PI / 180 : 0);
+  const dx = Math.cos(direction);
+  const dz = Math.sin(direction);
+  if (!seat) {
+    const lookX = x + dx * .58;
+    const lookZ = z + dz * .58;
+    const forwardX = lookX - cameraX;
+    const forwardZ = lookZ - cameraZ;
+    // 開けた道では横へ寄って車輪を見せ、山や町のそばでは道の中央に戻す。
+    const side = -.25 * fade((cameraX + 19) / 18) * fade((20 - cameraX) / 14);
+    return {
+      eye: [cameraX - forwardZ * side, 4.12, cameraZ + forwardX * side],
+      look: [lookX, 2.68, lookZ],
+    };
+  }
   const height = { compact: 3.23, truck: 3.43, bus: 3.65 }[shape];
   return { eye: [x, height, z], look: [x + dx * 8, height - .39, z + dz * 8] };
 }
